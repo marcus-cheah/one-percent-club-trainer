@@ -1,47 +1,97 @@
-// Local persistence + adaptive question selection.
+// Local persistence + adaptive question selection, with per-player progress.
 import { QUESTIONS, TIERS } from './questions.js';
 import { PATTERNS } from './patterns.js';
 
-const KEY = 'opc-trainer-v1';
+const KEY = 'opc-trainer-v2';
+const LEGACY_KEY = 'opc-trainer-v1';
 const LOG_CAP = 5000;
+const DEFAULT_PLAYERS = ['Marcus', 'Eunice'];
 
-const defaultState = () => ({
-  v: 1,
-  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true },
+const newPlayer = () => ({
   q: {},          // per-question: { seen, correct, box, lastOk, lastAt }
   skill: {},      // per-pattern: float index into TIERS (0 = 90%, 14 = 1%)
   log: [],        // { d, id, p, t, ok, ms, mode }
   daily: { lastDate: null, streak: 0, best: 0, scores: {}, sets: {} },
-  show: { runs: [] },
+  show: { runs: [] }, // official results only: { date, reached, prize, won, how }
+  hard: {},       // hard-practice cycle queues: { [filterKey]: [remaining ids] }
+});
+
+// Settings are per device (sound, timer, show date); progress is per player.
+const defaultState = () => ({
+  v: 2,
+  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true },
+  players: Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, newPlayer()])),
+  order: [...DEFAULT_PLAYERS],
+  current: null,
 });
 
 let state = load();
 
+function hydratePlayer(p) {
+  const d = newPlayer();
+  return { ...d, ...p, daily: { ...d.daily, ...(p.daily || {}) }, show: { ...d.show, ...(p.show || {}) }, hard: { ...(p.hard || {}) } };
+}
+
+function fromRaw(s) {
+  const d = defaultState();
+  if (s.v === 1) {
+    // Migrate single-player v1 data to Marcus.
+    const { settings: st, q, skill, log, daily, show } = s;
+    d.settings = { ...d.settings, ...st };
+    d.players.Marcus = hydratePlayer({ q, skill, log, daily, show });
+    return d;
+  }
+  const players = Object.fromEntries(Object.entries(s.players || {}).map(([n, p]) => [n, hydratePlayer(p)]));
+  const order = (s.order || Object.keys(players)).filter((n) => players[n]);
+  return { ...d, ...s, settings: { ...d.settings, ...s.settings }, players, order, current: players[s.current] ? s.current : null };
+}
+
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultState();
-    const s = JSON.parse(raw);
-    const d = defaultState();
-    return { ...d, ...s, settings: { ...d.settings, ...s.settings }, daily: { ...d.daily, ...s.daily }, show: { ...d.show, ...s.show } };
+    const raw = localStorage.getItem(KEY) || localStorage.getItem(LEGACY_KEY);
+    return raw ? fromRaw(JSON.parse(raw)) : defaultState();
   } catch {
     return defaultState();
   }
 }
 
 export function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+save();
+
+const P = () => state.players[state.current];
 export function getState() { return state; }
+export function me() { return P(); }
 export function settings() { return state.settings; }
 export function setSetting(k, v) { state.settings[k] = v; save(); }
+
+// ── Players ──
+export function players() { return state.order; }
+export function currentPlayer() { return state.current; }
+export function setPlayer(name) { if (state.players[name]) { state.current = name; save(); } }
+export function addPlayer(raw) {
+  const name = String(raw || '').trim().slice(0, 20);
+  if (!name) throw new Error('Enter a name');
+  if (Object.keys(state.players).some((n) => n.toLowerCase() === name.toLowerCase())) throw new Error(`${name} already exists`);
+  state.players[name] = newPlayer();
+  state.order.push(name);
+  save();
+  return name;
+}
+export function removePlayer(name) {
+  delete state.players[name];
+  state.order = state.order.filter((n) => n !== name);
+  if (state.current === name) state.current = null;
+  save();
+}
+export function resetPlayer(name) { state.players[name] = newPlayer(); save(); }
 
 export function exportData() { return JSON.stringify(state, null, 2); }
 export function importData(json) {
   const s = JSON.parse(json);
-  if (!s || s.v !== 1) throw new Error('Not a valid backup file');
-  state = { ...defaultState(), ...s };
+  if (!s || (s.v !== 1 && s.v !== 2)) throw new Error('Not a valid backup file');
+  state = fromRaw(s);
   save();
 }
-export function resetAll() { state = defaultState(); save(); }
 
 // ── Dates (local time, so "today" matches the phone in AEST/AEDT) ──
 export function todayStr(d = new Date()) {
@@ -63,41 +113,44 @@ export function isCorrect(question, given) {
 
 // ── Recording results ──
 export function record(question, ok, ms, mode) {
-  const r = state.q[question.id] || { seen: 0, correct: 0, box: 0 };
+  const pl = P();
+  const r = pl.q[question.id] || { seen: 0, correct: 0, box: 0 };
   r.seen += 1;
   if (ok) { r.correct += 1; r.box = Math.min(r.box + 1, 5); } else { r.box = 0; }
   r.lastOk = ok; r.lastAt = Date.now();
-  state.q[question.id] = r;
+  pl.q[question.id] = r;
 
-  const sk = state.skill[question.p] ?? 2;
+  const sk = pl.skill[question.p] ?? 2;
   const qi = TIERS.indexOf(question.t);
   // Correct on a hard Q pushes skill up more; a miss on an easy Q drops it more.
   const delta = ok ? 0.35 + Math.max(0, qi - sk) * 0.15 : -0.6 - Math.max(0, sk - qi) * 0.15;
-  state.skill[question.p] = Math.max(0, Math.min(TIERS.length - 1, sk + delta));
+  pl.skill[question.p] = Math.max(0, Math.min(TIERS.length - 1, sk + delta));
 
-  state.log.push({ d: todayStr(), id: question.id, p: question.p, t: question.t, ok, ms, mode });
-  if (state.log.length > LOG_CAP) state.log.splice(0, state.log.length - LOG_CAP);
+  pl.log.push({ d: todayStr(), id: question.id, p: question.p, t: question.t, ok, ms, mode });
+  if (pl.log.length > LOG_CAP) pl.log.splice(0, pl.log.length - LOG_CAP);
   save();
 }
 
 export function patternStats(pid) {
-  const entries = state.log.filter((l) => l.p === pid);
+  const pl = P();
+  const entries = pl.log.filter((l) => l.p === pid);
   const correct = entries.filter((l) => l.ok).length;
   return {
     answered: entries.length,
     acc: entries.length ? correct / entries.length : null,
-    skillTier: TIERS[Math.round(state.skill[pid] ?? 2)],
+    skillTier: TIERS[Math.round(pl.skill[pid] ?? 2)],
   };
 }
 
 // ── Adaptive selection ──
 function weightFor(q) {
-  const sk = state.skill[q.p] ?? 2;
+  const pl = P();
+  const sk = pl.skill[q.p] ?? 2;
   const qi = TIERS.indexOf(q.t);
   // Aim slightly above current skill (stretch zone).
   const dist = Math.abs(qi - (sk + 1));
   let w = 1 / (1 + dist * dist * 0.5);
-  const r = state.q[q.id];
+  const r = pl.q[q.id];
   if (!r) w *= 1.6;                       // unseen
   else if (r.lastOk === false) w *= 3;    // recently missed → spaced repetition
   else w *= 1 / (1 + r.box * 0.8);        // mastered → rarer
@@ -129,41 +182,74 @@ export function pickAdaptive(n, { patterns = null, rand = Math.random } = {}) {
   return out;
 }
 
+// ── Hard practice: cycle through every question at or below a tier, no repeats until all seen ──
+export const HARD_FILTERS = [
+  { key: '1', label: '1% only', max: 1 },
+  { key: '5', label: '5% & 1%', max: 5 },
+  { key: '10', label: '10% & below', max: 10 },
+];
+export function hardPool(max) { return QUESTIONS.filter((q) => q.t <= max); }
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+export function hardProgress(key) {
+  const f = HARD_FILTERS.find((x) => x.key === key);
+  const total = hardPool(f.max).length;
+  const valid = new Set(hardPool(f.max).map((q) => q.id));
+  const left = (P().hard[key] || []).filter((id) => valid.has(id)).length;
+  return { total, done: left ? total - left : 0 };
+}
+export function nextHardBatch(key, n = 10) {
+  const f = HARD_FILTERS.find((x) => x.key === key);
+  const pool = hardPool(f.max);
+  const valid = new Set(pool.map((q) => q.id));
+  let queue = (P().hard[key] || []).filter((id) => valid.has(id));
+  if (!queue.length) queue = shuffle(pool.map((q) => q.id)); // new cycle
+  const batch = queue.slice(0, n);
+  P().hard[key] = queue.slice(n);
+  save();
+  return batch.map((id) => QUESTIONS.find((q) => q.id === id));
+}
+
 // ── Daily challenge ──
 export function dailySet() {
-  const d = todayStr();
-  if (!state.daily.sets[d]) {
-    const seed = Number(d.replace(/-/g, ''));
-    state.daily.sets = { [d]: pickAdaptive(10, { rand: mulberry32(seed) }).map((q) => q.id) };
+  const d = todayStr(), daily = P().daily;
+  if (!daily.sets[d]) {
+    // Seed with the date + player name so each player gets their own adaptive set.
+    const seed = Number(d.replace(/-/g, '')) + [...state.current].reduce((a, c) => a + c.charCodeAt(0), 0);
+    daily.sets = { [d]: pickAdaptive(10, { rand: mulberry32(seed) }).map((q) => q.id) };
     save();
   }
-  return state.daily.sets[d].map((id) => QUESTIONS.find((q) => q.id === id)).filter(Boolean);
+  return daily.sets[d].map((id) => QUESTIONS.find((q) => q.id === id)).filter(Boolean);
 }
-export function dailyDone() { return state.daily.scores[todayStr()] !== undefined; }
+export function dailyDone() { return P().daily.scores[todayStr()] !== undefined; }
 export function completeDaily(score) {
-  const d = todayStr();
-  if (state.daily.scores[d] !== undefined) return;
-  state.daily.scores[d] = score;
-  const gap = state.daily.lastDate ? daysBetween(state.daily.lastDate, d) : null;
-  state.daily.streak = gap === 1 ? state.daily.streak + 1 : 1;
-  state.daily.best = Math.max(state.daily.best, state.daily.streak);
-  state.daily.lastDate = d;
+  const d = todayStr(), daily = P().daily;
+  if (daily.scores[d] !== undefined) return;
+  daily.scores[d] = score;
+  const gap = daily.lastDate ? daysBetween(daily.lastDate, d) : null;
+  daily.streak = gap === 1 ? daily.streak + 1 : 1;
+  daily.best = Math.max(daily.best, daily.streak);
+  daily.lastDate = d;
   save();
 }
 export function currentStreak() {
-  const { lastDate, streak } = state.daily;
+  const { lastDate, streak } = P().daily;
   if (!lastDate) return 0;
   return daysBetween(lastDate, todayStr()) <= 1 ? streak : 0;
 }
 
-// ── Show runs ──
-export function recordShowRun(run) { state.show.runs.push({ ...run, date: todayStr() }); save(); }
+// ── Show runs (official result only; practice continuation is not a new run) ──
+export function recordShowRun(run) { P().show.runs.push({ ...run, date: todayStr() }); save(); }
 
 export function questionsForShowLevel(level, usedIds) {
+  const pl = P();
   const unused = QUESTIONS.filter((q) => !usedIds.has(q.id));
   const leastSeen = (arr) => {
-    const min = Math.min(...arr.map((q) => state.q[q.id]?.seen || 0));
-    const c = arr.filter((q) => (state.q[q.id]?.seen || 0) === min);
+    const min = Math.min(...arr.map((q) => pl.q[q.id]?.seen || 0));
+    const c = arr.filter((q) => (pl.q[q.id]?.seen || 0) === min);
     return c[Math.floor(Math.random() * c.length)];
   };
   const exact = unused.filter((q) => q.t === level);

@@ -245,3 +245,34 @@ h3 { font-size: 1.05rem; margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Players */
+.home-top { justify-content: space-between; align-items: center; }
+.player-chip { padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 700; font-size: .9rem; }
+.player-chip span { color: var(--cyan); }
+.logo.small { margin: 30px 0 10px; }
+.who { margin: 8px 0 18px; font-size: 1.6rem; }
+.player-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.player { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-align: left; transition: transform .12s; }
+.player:active { transform: scale(.97); }
+.player.cur { border-color: var(--pink); box-shadow: 0 0 20px rgba(255,43,214,.25); }
+.avatar { font-size: 2.2rem; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; background: rgba(138,92,255,.25); }
+.pname { flex: 1; } .pname b { display: block; font-size: 1.2rem; } .pname small { color: var(--muted); }
+.add-player { display: flex; gap: 10px; }
+.add-player .lock { font-size: 1.4rem; }
+
+/* 1% practice */
+.hard-btn { background: linear-gradient(135deg, #3a0050, #ff2b6a); box-shadow: 0 8px 30px rgba(255,43,106,.3), inset 0 1px 0 rgba(255,255,255,.2); }
+.seg { display: flex; gap: 6px; margin: 14px 0 10px; }
+.seg button { flex: 1; padding: 10px 4px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid var(--line); font-weight: 700; font-size: .85rem; }
+.seg button small { display: block; color: var(--muted); font-weight: 500; font-size: .72rem; }
+.seg button.on { background: var(--pink); border-color: var(--pink); }
+.seg button.on small { color: #fff; }
+
+/* Show practice continuation */
+.practice-tag { color: var(--gold); }
+.practice-card { border-color: rgba(255,210,63,.4); }
+.history { list-style: none; padding: 0; margin: 0; }
+.history li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.history li small { color: var(--muted); font-size: .72rem; }
+.history li b { color: var(--gold); }

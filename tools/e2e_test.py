@@ -68,9 +68,22 @@ def main():
         page.on("console", lambda m: m.type == "error" and errors.append(m.text))
         page.add_init_script("window.__TEST__ = true")
 
-        print("1. Question bank integrity")
+        print("0. Player picker + v1 migration")
         page.goto(url)
+        page.evaluate("""() => { localStorage.clear(); localStorage.setItem('opc-trainer-v1', JSON.stringify({ v: 1,
+          settings: { sound: false }, q: {}, skill: {}, log: [{ d: '2026-12-01', id: 'seq01', p: 'seq', t: 90, ok: true, ms: 1000, mode: 'drill' }],
+          daily: { lastDate: null, streak: 0, best: 0, scores: {}, sets: {} }, show: { runs: [] } })); }""")
+        page.reload()
+        page.wait_for_selector(".player-list")
+        names = page.eval_on_selector_all(".player .pname b", "els => els.map(e => e.textContent)")
+        check(names == ["Marcus", "Eunice"], f"default players Marcus & Eunice ({names})")
+        check("1 answered" in page.inner_text(".player-list"), "v1 progress migrated to Marcus")
+        shot(page, "00_players")
+        page.click(".player[data-name='Marcus']")
         page.wait_for_selector(".logo")
+        check("Marcus" in page.inner_text(".player-chip"), "home shows current player")
+
+        print("1. Question bank integrity")
         res = page.evaluate("""async () => {
           const { QUESTIONS, TIERS } = await import('./js/questions.js');
           const { PATTERNS } = await import('./js/patterns.js');
@@ -159,6 +172,41 @@ def main():
                 page.click(".next-btn")
         check(passed, "pass button appeared from 50%")
         check("$0" in page.inner_text(".end-card"), "eliminated with $0")
+        check(page.is_visible(".practice-card"), "kept practising after elimination (practice card shown)")
+        shot(page, "06b_show_practice_result")
+
+        print("5b. Show: lose early, then stop")
+        page.click(".again")
+        page.wait_for_selector(".quiz")
+        answer_current(page, correct=False)
+        page.click(".next-btn")
+        page.wait_for_selector(".modal")
+        check("Out on the 90% question" in page.inner_text(".modal"), "out modal shows official result")
+        shot(page, "06c_out_modal")
+        page.click(".modal [data-v='b']")
+        page.wait_for_selector(".end-card")
+        check(not page.is_visible(".practice-card"), "no practice card when stopping")
+
+        print("5c. Show: lose early, practise to the end")
+        page.click(".again")
+        page.wait_for_selector(".quiz")
+        answer_current(page, correct=False)
+        page.click(".next-btn")
+        page.click(".modal [data-v='a']")
+        n = 0
+        while True:
+            page.wait_for_selector(".quiz, .end-card", state="visible")
+            if page.is_visible(".end-card"):
+                break
+            check(not page.is_visible(".pass-btn"), "no pass button in practice") if n == 5 else None
+            if n == 0:
+                check("PRACTICE" in page.inner_text(".hdr"), "header shows PRACTICE mode")
+            answer_current(page, correct=True)
+            page.click(".next-btn")
+            n += 1
+        check(n == 14, f"practised all 14 remaining levels ({n})")
+        txt = page.inner_text(".results")
+        check("Out on the 90% question" in txt and "14/14" in txt, "official loss kept, practice 14/14")
 
         print("6. Daily challenge + streak")
         page.goto(url + "#/daily")
@@ -173,10 +221,49 @@ def main():
         check(page.is_visible(".tile.done"), "daily tile marked done")
         shot(page, "07_home_after")
 
+        print("6b. 1% Practice cycles without repeats")
+        seen = []
+        page.goto(url + "#/hard/5")
+        total = int(page.inner_text(".seg button.on small").split()[0])
+        while len(seen) < total:
+            page.wait_for_selector(".go-hard")
+            page.click(".go-hard")
+            while True:
+                page.wait_for_selector(".quiz, .score-ring", state="visible")
+                if page.is_visible(".score-ring"):
+                    break
+                q = page.get_attribute(".quiz", "data-qid")
+                seen.append(q)
+                answer_current(page, correct=len(seen) % 2 == 0)
+                page.click(".next-btn")
+            if len(seen) < total:
+                page.click(".again")
+        tiers = page.evaluate("async (ids) => { const { QUESTIONS } = await import('./js/questions.js'); return ids.map(id => QUESTIONS.find(q => q.id === id).t); }", seen)
+        check(len(set(seen)) == total, f"all {total} hard questions seen once, no repeats ({len(set(seen))} unique of {len(seen)})")
+        check(max(tiers) <= 5, "only 5%/1% questions served")
+        check("Cycle complete" in page.inner_text(".results"), "cycle completion message")
+        shot(page, "06d_hard_results")
+
+        print("6c. Players have separate stats")
+        page.goto(url + "#/players")
+        page.click(".player[data-name='Eunice']")
+        page.goto(url + "#/stats")
+        page.wait_for_selector(".stat-tiles")
+        check(page.inner_text(".stile b").strip() == "0", "Eunice starts with 0 answered")
+        check("Eunice" in page.inner_text(".topbar h2"), "stats titled for Eunice")
+        page.goto(url + "#/players")
+        page.fill(".add-player input", "Sam")
+        page.click(".add-player .lock")
+        page.wait_for_selector(".player[data-name='Sam']")
+        check(True, "added a third player")
+        page.click(".player[data-name='Marcus']")
+        page.wait_for_selector(".logo")
+
         print("7. Other screens render")
         for route, sel, name in [("#/learn", ".pattern-list", "08_learn"), ("#/learn/visual", ".example", "09_learn_detail"),
                                  ("#/stats", ".stat-tiles", "10_stats"), ("#/plan", ".phase", "11_plan"),
-                                 ("#/settings", ".form", "12_settings"), ("#/drills", ".pattern-grid", "13_drills")]:
+                                 ("#/settings", ".form", "12_settings"), ("#/drills", ".pattern-grid", "13_drills"),
+                                 ("#/hard/1", ".seg", "14_hard")]:
             page.goto(url + route)
             page.wait_for_selector(sel)
             check(True, f"{route} renders")
@@ -187,7 +274,8 @@ def main():
         page.goto(url + "#/stats")
         page.wait_for_selector(".stat-tiles")
         answered = int(page.inner_text(".stile b").strip())
-        check(answered >= 40, f"stats persisted ({answered} answered)")
+        check(answered >= 40, f"Marcus's stats persisted ({answered} answered)")
+        check("Out on the 90% question" in page.inner_text(".history"), "show history records official loss")
 
         print("9. Service worker")
         page.goto(url)

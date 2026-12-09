@@ -24,10 +24,48 @@ const topbar = (title, to = '#/', right = '') => `<header class="topbar">${backB
 function route() {
   cleanups.forEach((f) => f()); cleanups = [];
   const [path = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
-  const routes = { '': home, drills, drill: () => drill(arg), daily, show, learn: () => (arg ? learnDetail(arg) : learn()), stats, settings: settingsView, plan };
+  // Everything except the player picker needs someone signed in.
+  if (!S.currentPlayer() && path !== 'players') return playersView();
+  const routes = {
+    '': home, players: playersView, drills, drill: () => drill(arg), daily, show, hard: () => hard(arg),
+    learn: () => (arg ? learnDetail(arg) : learn()), stats, settings: settingsView, plan,
+  };
   (routes[path] || home)();
 }
 window.addEventListener('hashchange', route);
+
+// ───────────── Player picker ─────────────
+function playersView() {
+  const cur = S.currentPlayer();
+  const avatars = ['🦊', '🐨', '🦘', '🐙', '🦉', '🐯', '🐼', '🦄'];
+  render(`<section class="players">
+    ${cur ? topbar('Switch player') : '<div class="logo small"><div class="logo-ring"><span>1%</span></div></div>'}
+    <h2 class="center who">Who's playing?</h2>
+    <div class="player-list">
+      ${S.players().map((n, i) => {
+        const pl = S.getState().players[n];
+        const answered = pl.log.length;
+        return `<button class="player ${n === cur ? 'cur' : ''}" data-name="${esc(n)}">
+          <span class="avatar">${avatars[i % avatars.length]}</span>
+          <span class="pname"><b>${esc(n)}</b><small>${answered ? `${answered} answered · 🔥${pl.daily.streak}` : 'New player'}</small></span>
+          ${n === cur ? '<span class="chip">playing</span>' : '<span class="chev">›</span>'}
+        </button>`;
+      }).join('')}
+    </div>
+    <form class="add-player">
+      <input class="type-in" maxlength="20" placeholder="Add a player…" autocomplete="off" />
+      <button class="lock" type="submit">＋</button>
+    </form>
+  </section>`);
+  app.querySelectorAll('.player').forEach((b) => b.addEventListener('click', () => {
+    sfx.tap(); S.setPlayer(b.dataset.name);
+    if (location.hash === '#/' || location.hash === '') route(); else location.hash = '#/';
+  }));
+  app.querySelector('.add-player').addEventListener('submit', (e) => {
+    e.preventDefault();
+    try { S.addPlayer(e.target.querySelector('input').value); sfx.correct(); playersView(); } catch (err) { alert(err.message); }
+  });
+}
 
 // ───────────── Home ─────────────
 function daysToShow() { return S.daysBetween(S.todayStr(), S.settings().showDate); }
@@ -39,6 +77,7 @@ function home() {
   render(`
   <section class="home">
     <div class="home-top">
+      <button class="player-chip" data-go="#/players">👤 ${esc(S.currentPlayer())} <span>▾</span></button>
       <button class="icon-btn ghost" data-go="#/settings" aria-label="Settings">⚙️</button>
     </div>
     <div class="logo">
@@ -61,6 +100,11 @@ function home() {
     <button class="hero-btn" data-go="#/show">
       <span class="hero-emoji">🎬</span>
       <span><b>Play the Show</b><small>90% → 1% · Aussie rules · 30s per question</small></span>
+    </button>
+
+    <button class="hero-btn hard-btn" data-go="#/hard/1">
+      <span class="hero-emoji">💀</span>
+      <span><b>1% Practice</b><small>Only the hardest questions · cycles through all of them</small></span>
     </button>
 
     <div class="grid2">
@@ -199,10 +243,10 @@ function resultsView(results, { title, again, exitTo = '#/', extra = '' }) {
 // ───────────── Daily ─────────────
 async function daily() {
   if (S.dailyDone()) {
-    const sc = S.getState().daily.scores[S.todayStr()];
+    const sc = S.me().daily.scores[S.todayStr()];
     render(`<section>${topbar('Daily Challenge')}
       <div class="card center"><div class="huge">✅</div><h3>Done for today: ${sc}/10</h3>
-      <p>Streak: 🔥 ${S.currentStreak()} (best ${S.getState().daily.best})</p>
+      <p>Streak: 🔥 ${S.currentStreak()} (best ${S.me().daily.best})</p>
       <p class="muted">A new set unlocks at midnight. Want more practice?</p>
       <div class="row"><button class="btn primary" data-go="#/drill/mix">Smart Mix drill</button><button class="btn" data-go="#/show">Play the Show</button></div></div></section>`);
     return;
@@ -274,46 +318,75 @@ function ladder(i) {
   return `<div class="ladder">${TIERS.map((t, j) => `<i class="${j < i ? 'past' : j === i ? 'cur' : ''}">${t}</i>`).join('')}</div>`;
 }
 
+// The official result is locked in (and saved to stats) the moment you're out, walk away,
+// or take the $10k share. After that you can keep playing the rest of the ladder as practice:
+// those answers still count toward question/pattern stats, but never change the official result.
 async function showGame() {
   const used = new Set();
-  let passUsed = false, remaining = 100, pot = 0, end = null;
+  let passUsed = false, remaining = 100, pot = 0;
+  let official = null;
+  const practice = { answered: 0, correct: 0, wouldReach: null };
 
-  for (let i = 0; i < TIERS.length && !end; i++) {
+  const lockOfficial = (e) => {
+    official = e;
+    S.recordShowRun({ reached: e.reached, prize: Math.round(e.prize), won: !!e.won, how: e.how });
+  };
+  const askPractice = async (title, msg) => (await offer(title,
+    `${msg}<br><br>Official result saved: <b>${esc(official.how)}</b> (${money(official.prize)}).<br><br>Keep playing the rest of the ladder for practice? Your stats will still show this result.`,
+    'Keep practising 💪', 'See result')) === 'a';
+
+  for (let i = 0; i < TIERS.length; i++) {
     const level = TIERS[i];
+    const isLast = i === TIERS.length - 1;
+    let finalists = remaining;
 
-    if (level === 30 && !passUsed) {
+    if (!official && level === 30 && !passUsed) {
       const v = await offer('💼 Walk-away offer', `You haven't used your pass. You can leave now with your <b>$1,000</b>, or keep playing.<br><br>Players left: <b>${remaining}</b> · Pot: <b>${money(pot)}</b>`, 'Keep playing 💪', 'Take $1,000 and leave');
-      if (v === 'b') { end = { reached: level, prize: 1000, how: 'Walked away at 30%' }; break; }
+      if (v === 'b') {
+        lockOfficial({ reached: level, prize: 1000, how: 'Walked away at 30%' });
+        if (!(await askPractice('💼 You walked away', 'Smart money!'))) break;
+      }
     }
 
-    let finalists = remaining;
-    if (level === 1) {
+    if (!official && level === 1) {
       const share = 10000 / finalists, potShare = pot / finalists;
       const v = await offer('🏆 The 1% question', `You're one of <b>${finalists}</b> finalist${finalists > 1 ? 's' : ''}.<br><br>Take <b>${money(share)}</b> (your share of $10,000) and leave, or play the 1% question for <b>${money(potShare)}</b>${passUsed ? '' : ' + your $1,000'}?<br><br>${passUsed ? '⚠️ You used your pass: a wrong answer means you leave with nothing.' : '🛟 Pass unused: you keep $1,000 even if you get it wrong.'}`, `Play for ${money(potShare)}`, `Take ${money(share)}`);
-      if (v === 'b') { end = { reached: level, prize: share, how: 'Took the $10,000 share' }; break; }
+      if (v === 'b') {
+        lockOfficial({ reached: level, prize: share, how: 'Took the $10,000 share' });
+        if (!(await askPractice('💰 You took the money', 'Want to see if you\'d have got the 1% question?'))) break;
+      }
     }
 
     const q = S.questionsForShowLevel(level, used);
     used.add(q.id);
     const r = await runQuestion(q, {
-      header: `<div class="hdr-title">💰 ${money(pot)} · 👥 ${remaining}${passUsed ? ' · pass used' : ''}</div>${ladder(i)}`,
-      timed: true, mode: 'show', exitTo: '#/show',
-      allowPass: level <= 50 && level !== 1 && !passUsed,
-      nextLabel: level === 1 ? 'Reveal' : `Next: ${TIERS[i + 1]}%`,
+      header: official
+        ? `<div class="hdr-title practice-tag">🏋️ PRACTICE · ${esc(official.how)}</div>${ladder(i)}`
+        : `<div class="hdr-title">💰 ${money(pot)} · 👥 ${remaining}${passUsed ? ' · pass used' : ''}</div>${ladder(i)}`,
+      timed: true, mode: official ? 'show-practice' : 'show', exitTo: '#/show',
+      allowPass: !official && level <= 50 && level !== 1 && !passUsed,
+      nextLabel: isLast ? (official ? 'Finish' : 'Reveal') : `Next: ${TIERS[i + 1]}%`,
     });
+
+    if (official) {
+      practice.answered += 1;
+      if (r.ok) practice.correct += 1;
+      else if (practice.wouldReach === null) practice.wouldReach = level;
+      continue;
+    }
 
     if (r.passed) {
       passUsed = true; pot = Math.min(100000, pot + 1000);
       buzz(50);
     } else if (!r.ok) {
-      end = level === 1
-        ? { reached: level, prize: passUsed ? 0 : 1000, how: 'Missed the 1% question' }
-        : { reached: level, prize: 0, how: `Out on the ${level}% question` };
-      break;
+      if (level === 1) { lockOfficial({ reached: 1, prize: passUsed ? 0 : 1000, how: 'Missed the 1% question' }); break; }
+      lockOfficial({ reached: level, prize: 0, how: `Out on the ${level}% question` });
+      if (!(await askPractice('😬 You\'re out!', `That was the ${level}% question.`))) break;
+      continue;
     }
 
     if (level === 1) {
-      end = { reached: 1, prize: pot / finalists + (passUsed ? 0 : 1000), how: 'Answered the 1% question!', won: true };
+      lockOfficial({ reached: 1, prize: pot / finalists + (passUsed ? 0 : 1000), how: 'Answered the 1% question!', won: true });
       break;
     }
     // Simulate other players dropping out.
@@ -324,18 +397,51 @@ async function showGame() {
     remaining = newRemaining;
   }
 
-  S.recordShowRun({ reached: end.reached, prize: Math.round(end.prize), won: !!end.won });
+  const end = official;
   if (end.prize > 0) { sfx.win(); confetti(end.won ? 160 : 60); }
+  const practiceCard = practice.answered ? `
+    <div class="card practice-card">
+      <h3>🏋️ Practice after the official result</h3>
+      <p><b>${practice.correct}/${practice.answered}</b> correct on the rest of the ladder.</p>
+      <p class="muted small">${practice.wouldReach === null ? 'You got every remaining question right! 🔥' : `Your next miss was at the ${practice.wouldReach}% question.`} Practice answers count toward your pattern stats, not your show result.</p>
+    </div>` : '';
   render(`<section class="results">${topbar('Show Result', '#/show')}
     <div class="card center end-card ${end.won ? 'won' : ''}">
       <div class="huge">${end.won ? '🏆' : end.prize > 0 ? '💰' : '😬'}</div>
       <h3>${esc(end.how)}</h3>
       <div class="prize">${money(end.prize)}</div>
-      <p class="muted">Reached the <b>${end.reached}%</b> question</p>
+      <p class="muted">Official result · reached the <b>${end.reached}%</b> question</p>
     </div>
+    ${practiceCard}
     <div class="row"><button class="btn primary again">Play again</button><button class="btn" data-go="#/">Home</button></div>
   </section>`);
   app.querySelector('.again').addEventListener('click', () => { sfx.tap(); showGame(); });
+}
+
+// ───────────── 1% Practice: cycle through the hardest questions ─────────────
+async function hard(key) {
+  const f = S.HARD_FILTERS.find((x) => x.key === key) || S.HARD_FILTERS[0];
+  const prog = S.hardProgress(f.key);
+  render(`<section>${topbar('1% Practice')}
+    <div class="card center">
+      <div class="huge">💀</div>
+      <p class="lead">Only the hardest questions. Every one comes up before any repeats.</p>
+      <div class="seg">${S.HARD_FILTERS.map((x) => `<button class="${x.key === f.key ? 'on' : ''}" data-go="#/hard/${x.key}">${x.label}<small>${S.hardPool(x.max).length} Qs</small></button>`).join('')}</div>
+      <p class="muted small">This cycle: <b>${prog.done}/${prog.total}</b> seen${prog.done === 0 ? ' (a new shuffle)' : ''}</p>
+    </div>
+    <button class="hero-btn hard-btn go-hard"><span class="hero-emoji">▶️</span><span><b>Start a set of ${Math.min(10, prog.total - prog.done || prog.total)}</b><small>${S.settings().drillTimer ? S.settings().timer + 's per question' : 'Untimed'} · keep going even if you miss</small></span></button>
+  </section>`);
+  app.querySelector('.go-hard').addEventListener('click', async () => {
+    sfx.tap();
+    const qs = S.nextHardBatch(f.key, 10);
+    const results = await runQuiz({ questions: qs, mode: 'hard', title: `1% Practice (${f.label})`, exitTo: `#/hard/${f.key}`, timed: S.settings().drillTimer });
+    const p2 = S.hardProgress(f.key);
+    resultsView(results, {
+      title: '1% Practice', exitTo: `#/hard/${f.key}`,
+      extra: `<p class="center muted">Cycle progress: <b>${p2.done || p2.total}/${p2.total}</b>${p2.done === 0 ? ' 🎉 Cycle complete. The next set starts a fresh shuffle.' : ''}</p>`,
+      again: () => hard(f.key),
+    });
+  });
 }
 
 // ───────────── Learn ─────────────
@@ -368,7 +474,7 @@ function learnDetail(pid) {
 
 // ───────────── Stats ─────────────
 function stats() {
-  const st = S.getState();
+  const st = S.me();
   const log = st.log;
   const total = log.length, correct = log.filter((l) => l.ok).length;
   const avg = total ? log.reduce((a, l) => a + l.ms, 0) / total / 1000 : 0;
@@ -379,7 +485,7 @@ function stats() {
   const perDay = days.map((d) => { const e = log.filter((l) => l.d === d); return { d, n: e.length, acc: e.length ? e.filter((l) => l.ok).length / e.length : null }; });
   const maxN = Math.max(1, ...perDay.map((x) => x.n));
 
-  render(`<section class="stats">${topbar('Your Stats')}
+  render(`<section class="stats">${topbar(`${S.currentPlayer()}'s Stats`, '#/', '<button class="player-chip" data-go="#/players">Switch</button>')}
     <div class="stat-tiles">
       <div class="stile"><b>${total}</b><small>answered</small></div>
       <div class="stile"><b>${total ? pct(correct / total) : '–'}</b><small>accuracy</small></div>
@@ -396,6 +502,10 @@ function stats() {
 
     <div class="card"><h3>By pattern</h3>
       ${PATTERNS.map((p) => { const s = S.patternStats(p.id); return `<div class="prow"><span>${p.icon} ${esc(p.name)}</span><div class="meter"><i style="width:${(s.acc ?? 0) * 100}%"></i></div><b>${pct(s.acc)}</b></div><div class="psub">${s.answered} answered · level ≈ ${s.skillTier}%</div>`; }).join('')}
+    </div>
+
+    <div class="card"><h3>🎬 Show history (official results)</h3>
+      ${runs.length ? `<ul class="history">${runs.slice(-10).reverse().map((r) => `<li><span>${r.won ? '🏆' : r.prize > 0 ? '💰' : '😬'} ${esc(r.how || `Reached ${r.reached}%`)}</span><b>${money(r.prize)}</b><small>${r.date}</small></li>`).join('')}</ul>` : '<p class="muted small">No shows played yet.</p>'}
     </div>
 
     <div class="card"><h3>By difficulty</h3>
@@ -420,7 +530,12 @@ function settingsView() {
       <h3>Backup</h3>
       <p class="muted small">Progress is saved on this device only. Export a backup now and then.</p>
       <div class="row"><button class="btn export">Export</button><label class="btn">Import<input type="file" accept="application/json" class="import" hidden></label></div>
-      <button class="btn danger reset">Reset all progress</button>
+      <p class="muted small">The backup includes every player.</p>
+    </div>
+    <div class="card form">
+      <h3>👤 ${esc(S.currentPlayer())}</h3>
+      <button class="btn danger reset">Reset ${esc(S.currentPlayer())}'s progress</button>
+      ${S.players().length > 1 ? `<button class="btn danger remove">Remove ${esc(S.currentPlayer())} from this device</button>` : ''}
     </div></section>`);
 
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
@@ -435,7 +550,9 @@ function settingsView() {
   app.querySelector('.import').addEventListener('change', async (e) => {
     try { S.importData(await e.target.files[0].text()); alert('Backup restored ✅'); route(); } catch (err) { alert('Import failed: ' + err.message); }
   });
-  app.querySelector('.reset').addEventListener('click', () => { if (confirm('Delete ALL progress? This cannot be undone.')) { S.resetAll(); route(); } });
+  const who = S.currentPlayer();
+  app.querySelector('.reset').addEventListener('click', () => { if (confirm(`Delete ALL of ${who}'s progress? This cannot be undone.`)) { S.resetPlayer(who); route(); } });
+  app.querySelector('.remove')?.addEventListener('click', () => { if (confirm(`Remove ${who} and all their progress?`)) { S.removePlayer(who); location.hash = '#/players'; } });
 }
 
 // ───────────── Training plan ─────────────
