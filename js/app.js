@@ -27,7 +27,7 @@ function route() {
   // Everything except the player picker needs someone signed in.
   if (!S.currentPlayer() && path !== 'players') return playersView();
   const routes = {
-    '': home, players: playersView, drills, drill: () => drill(arg), daily, show, hard: () => hard(arg),
+    '': home, players: playersView, add: addView, drills, drill: () => drill(arg), daily, show, hard: () => hard(arg),
     learn: () => (arg ? learnDetail(arg) : learn()), stats, settings: settingsView, plan,
   };
   (routes[path] || home)();
@@ -115,6 +115,7 @@ function home() {
       <button class="tile" data-go="#/learn"><span class="tile-emoji">📘</span><b>Learn</b><small>Pattern guide</small></button>
       <button class="tile" data-go="#/stats"><span class="tile-emoji">📊</span><b>Stats</b><small>Your progress</small></button>
     </div>
+    <button class="btn add-btn" data-go="#/add">📸 Add a question from a photo</button>
     <p class="foot">${QUESTIONS.length} questions · ${PATTERNS.length} patterns</p>
   </section>`);
 }
@@ -135,7 +136,8 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
           ${q.src ? `<div class="chip tv">📺 ${esc(q.src.c)}</div>` : ''}
         </div>
         ${timed ? `<div class="timer"><div class="timer-fill"></div><span class="timer-num">${limit}</span></div>` : ''}
-        <div class="q-text">${esc(q.q)}</div>
+        ${q.img ? `<img class="q-img" src="${q.img}" alt="Question photo">` : ''}
+        ${q.q ? `<div class="q-text">${esc(q.q)}</div>` : ''}
         <div class="answers">
           ${q.opts
             ? q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
@@ -191,7 +193,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         <div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? '✅ Correct!' : given === null ? '⏰ Time\'s up!' : '❌ Not quite'}</div>
         ${!ok ? `<div class="answer-line">Answer: <b>${esc(q.a[0])}</b></div>` : ''}
         <p class="explain">💡 ${esc(q.x)}</p>
-        ${q.src ? `<p class="src">📺 Seen on The 1% Club ${esc(q.src.c)} · ${esc(q.src.w)} · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a></p>` : ''}
+        ${q.src ? `<p class="src">📺 Seen on The 1% Club ${esc(q.src.c)}${q.src.w ? ' · ' + esc(q.src.w) : ''}${q.src.u ? ` · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a>` : ''}${q.mine ? ' · added by you' : ''}</p>` : q.mine ? '<p class="src">📸 Added by you</p>' : ''}
         <details class="pattern-tip"><summary>${p.icon} How to spot <b>${esc(p.name)}</b></summary>
           <p>${esc(p.spot)}</p><ul>${p.tips.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         </details>
@@ -446,6 +448,117 @@ async function hard(key) {
   });
 }
 
+// ───────────── Add a question (photo import) ─────────────
+function resizeImage(file, max, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => reject(new Error('Could not read that image'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function addView() {
+  const url = S.settings().importUrl;
+  const mine = S.customQuestions();
+  const opt = (v, label, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${label}</option>`;
+  render(`<section class="add">${topbar('Add a question')}
+    <div class="card">
+      <label class="photo-pick">
+        <input type="file" accept="image/*" capture="environment" class="photo-in" hidden>
+        <span class="photo-btn">📸 Take or choose a photo</span>
+      </label>
+      <img class="preview hidden" alt="">
+      <p class="status muted small">${url ? 'The AI reads the photo and fills in the form below. Always check it before saving.' : 'Tip: add your Photo import URL in ⚙️ Settings so the AI can fill this in. You can also type it in yourself.'}</p>
+    </div>
+    <form class="card form qform">
+      <label class="stack"><span>Question</span><textarea name="q" rows="4" placeholder="Type or paste the question"></textarea></label>
+      <label class="stack"><span>Options (multiple choice only, one per line)</span><textarea name="opts" rows="3" placeholder="Leave empty for a typed answer"></textarea></label>
+      <label class="stack"><span>Answer</span><input name="a" autocomplete="off"></label>
+      <label class="stack"><span>Other accepted answers (comma separated)</span><input name="alt" autocomplete="off" placeholder="e.g. 50, fifty"></label>
+      <label class="stack"><span>Why? (explanation)</span><textarea name="x" rows="2"></textarea></label>
+      <div class="two">
+        <label class="stack"><span>Pattern</span><select name="p">${PATTERNS.map((p) => opt(p.id, p.icon + ' ' + p.name, p.id === 'trick')).join('')}</select></label>
+        <label class="stack"><span>Tier</span><select name="t">${TIERS.map((t) => opt(t, t + '%', t === 1)).join('')}</select></label>
+      </div>
+      <label class="toggle"><span>📺 Seen on the show</span><input type="checkbox" name="real" checked></label>
+      <div class="two real-fields">
+        <label class="stack"><span>Country</span><select name="c">${['AU', 'UK', 'US'].map((c) => opt(c, c, c === 'AU')).join('')}</select></label>
+        <label class="stack"><span>When</span><input name="w" placeholder="e.g. S4 2026"></label>
+      </div>
+      <label class="toggle"><span>🖼 Keep the photo with the question</span><input type="checkbox" name="keep"></label>
+      <button class="btn primary" type="submit">Save question</button>
+    </form>
+    <div class="card"><h3>📸 Your questions (${mine.length})</h3>
+      ${mine.length ? `<ul class="mine">${mine.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)}${q.img ? ' · 🖼' : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p><p class="ans">Answer: <b>${esc(q.a[0])}</b></p></div><button class="icon-btn del" data-id="${q.id}" aria-label="Delete">🗑</button></li>`).join('')}</ul>` : '<p class="muted small">None yet. Imported questions go into every mode, including 1% Practice and the Show.</p>'}
+    </div>
+  </section>`);
+
+  const form = app.querySelector('.qform'), status = app.querySelector('.status'), preview = app.querySelector('.preview');
+  let photo = null;
+  const syncReal = () => app.querySelector('.real-fields').classList.toggle('hidden', !form.real.checked);
+  form.real.addEventListener('change', syncReal);
+
+  app.querySelector('.photo-in').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      photo = await resizeImage(file, 1000, 0.72);           // stored with the question if kept
+      preview.src = photo; preview.classList.remove('hidden');
+      if (!url) { status.textContent = 'Photo attached. Fill in the details below (no import URL set).'; form.keep.checked = true; return; }
+      status.innerHTML = '<span class="spinner"></span> Reading the photo…';
+      const big = await resizeImage(file, 1400, 0.85);        // sharper copy for the AI
+      const res = await fetch(url + '/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: big }) });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Import failed');
+      const r = data.question;
+      form.q.value = r.question; form.opts.value = r.options.join('\n'); form.a.value = r.answer;
+      form.x.value = r.explanation; form.p.value = r.pattern; form.t.value = String(r.tier);
+      form.keep.checked = r.needsImage;
+      status.innerHTML = `✅ Filled in. <b>${r.answerShown ? 'The answer was read from the photo' : '⚠️ The answer is the AI\'s own guess, so check it'}</b>${r.needsImage ? '. This one needs the picture, so the photo will be kept' : ''}.`;
+      sfx.correct();
+    } catch (err) {
+      status.textContent = '⚠️ ' + err.message + '. You can still fill it in yourself.';
+      form.keep.checked = true;
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const qText = form.q.value.trim();
+    const opts = form.opts.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    let answer = form.a.value.trim();
+    const keepImg = form.keep.checked && photo;
+    if (!qText && !keepImg) return alert('Add the question text, or keep the photo.');
+    if (!answer) return alert('Add the answer.');
+    if (opts.length) {
+      const match = opts.find((o) => o.toLowerCase() === answer.toLowerCase());
+      if (!match) return alert('The answer must be one of the options, written exactly the same way.');
+      answer = match;
+    }
+    const alts = opts.length ? [] : form.alt.value.split(',').map((s) => s.trim()).filter(Boolean);
+    const q = {
+      p: form.p.value, t: Number(form.t.value), q: qText, a: [answer, ...alts],
+      x: form.x.value.trim() || 'Added from your own photo.',
+      ...(opts.length ? { opts } : {}),
+      ...(keepImg ? { img: photo } : {}),
+      ...(form.real.checked ? { src: { c: form.c.value, w: form.w.value.trim(), u: '' } } : {}),
+    };
+    try { S.addCustom(q); sfx.win(); confetti(40); addView(); } catch (err) { alert(err.message); }
+  });
+
+  app.querySelectorAll('.del').forEach((b) => b.addEventListener('click', () => {
+    if (confirm('Delete this question?')) { S.deleteCustom(b.dataset.id); addView(); }
+  }));
+}
+
 // ───────────── Learn ─────────────
 function learn() {
   render(`<section>${topbar('Pattern Guide')}
@@ -532,6 +645,7 @@ function settingsView() {
       <label class="field"><span>Seconds per question</span>
         <select data-k="timer">${[20, 30, 45, 60].map((n) => `<option ${s.timer === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="field"><span>🎬 Show day</span><input type="date" data-k="showDate" value="${s.showDate}"></label>
+      <label class="field col-field"><span>📸 Photo import URL</span><input type="url" data-k="importUrl" value="${esc(s.importUrl)}" placeholder="https://opc-photo-import….workers.dev"></label>
     </div>
     <div class="card form">
       <h3>Backup</h3>
@@ -547,7 +661,7 @@ function settingsView() {
 
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.k;
-    S.setSetting(k, el.type === 'checkbox' ? el.checked : k === 'timer' ? Number(el.value) : el.value);
+    S.setSetting(k, el.type === 'checkbox' ? el.checked : k === 'timer' ? Number(el.value) : k === 'importUrl' ? el.value.trim().replace(/\/+$/, '') : el.value);
   }));
   app.querySelector('.export').addEventListener('click', () => {
     const blob = new Blob([S.exportData()], { type: 'application/json' });

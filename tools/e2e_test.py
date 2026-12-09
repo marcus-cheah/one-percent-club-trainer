@@ -259,11 +259,83 @@ def main():
         page.click(".player[data-name='Marcus']")
         page.wait_for_selector(".logo")
 
+        print("6d. Photo import (worker mocked)")
+        mock_q = {"question": "TE times T = MESSAGE\\nE times ?? = LEAVE", "options": [], "answer": "IT", "answerShown": True,
+                  "explanation": "times = X: TEXT, EXIT", "pattern": "words", "tier": 1, "needsImage": False}
+        page.route("https://opc-test.workers.dev/extract", lambda route: route.fulfill(
+            status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+            body=__import__("json").dumps({"ok": True, "model": "mock", "question": mock_q})))
+        page.goto(url + "#/settings")
+        page.fill("[data-k='importUrl']", "https://opc-test.workers.dev/")
+        page.dispatch_event("[data-k='importUrl']", "change")
+        page.goto(url + "#/add")
+        page.set_input_files(".photo-in", os.path.join(ROOT, "icons", "icon-512.png"))
+        page.wait_for_function("document.querySelector('.status').textContent.includes('Filled in')")
+        check(page.input_value("textarea[name=q]").startswith("TE times T"), "AI result fills the form")
+        check(page.input_value("select[name=t]") == "1" and page.input_value("select[name=p]") == "words", "tier and pattern prefilled")
+        shot(page, "15_add_filled")
+        page.click(".qform button[type=submit]")
+        page.wait_for_selector(".mine li")
+        check("IT" in page.inner_text(".mine"), "saved question listed under Your questions")
+        new_id = page.get_attribute(".mine .del", "data-id")
+        # Manual entry with options + kept photo, no AI
+        page.fill("textarea[name=q]", "Which is heavier?")
+        page.fill("textarea[name=opts]", "A tonne of feathers\nA tonne of bricks\nSame")
+        page.fill("input[name=a]", "same")
+        page.click(".qform button[type=submit]")
+        page.wait_for_function("document.querySelectorAll('.mine li').length === 2")
+        check(True, "manual multiple-choice question saved (answer matched case-insensitively)")
+        in_pool = page.evaluate("async (id) => { const S = await import('./js/store.js'); return S.hardPool(S.HARD_FILTERS[0]).some(q => q.id === id); }", new_id)
+        check(in_pool, "imported 1% question joins the 1% Practice pool")
+        page.reload()
+        page.goto(url + "#/add")
+        page.wait_for_selector(".mine li")
+        check(len(page.query_selector_all(".mine li")) == 2, "imported questions persist after reload")
+        page.on("dialog", lambda d: d.accept())
+        page.click(f".del[data-id='{new_id}']")
+        page.wait_for_function("document.querySelectorAll('.mine li').length === 1")
+        check(True, "delete removes an imported question")
+
+        print("6e. Worker logic (run in browser against a fake Workers AI)")
+        wres = page.evaluate("""async () => {
+          const w = (await import('./worker/worker.js')).default;
+          const img = 'data:image/png;base64,iVBORw0KGgo=';
+          const reply = JSON.stringify({ question: 'Q?', options: [], answer: '42', answerShown: false, explanation: 'x', pattern: 'nope', tier: 7, needsImage: true });
+          const calls = [];
+          // Scout fails, Llama 3.2 needs licence first, then succeeds.
+          let agreed = false;
+          const env = { AI: { run: async (model, input) => {
+            calls.push(model.split('/').pop() + (input.prompt === 'agree' ? ':agree' : ''));
+            if (model.includes('scout')) throw new Error('5006: bad input');
+            if (input.prompt === 'agree') { agreed = true; return { response: 'ok' }; }
+            if (!agreed) throw new Error('5016: Prior to using this model, you must submit the prompt agree');
+            return { response: 'Sure! ' + reply };
+          } } };
+          // Plain request objects: browsers strip a hand-set Origin header from real Requests.
+          const req = (path, body, origin = 'https://marcus-cheah.github.io') => ({
+            method: body ? 'POST' : 'GET', url: 'https://x.workers.dev' + path,
+            headers: { get: (k) => (k.toLowerCase() === 'origin' ? origin : null) },
+            json: async () => body,
+          });
+          const r1 = await (await w.fetch(req('/extract', { image: img }), env)).json();
+          const r2 = await w.fetch(req('/extract', { image: img }, 'https://evil.example'), env);
+          const r3 = await (await w.fetch(req('/selftest'), env)).json();
+          const r4 = await (await w.fetch(req('/extract', { image: img }), {})).json();
+          return { r1, blocked: r2.status, r3, r4, calls };
+        }""")
+        q = wres["r1"].get("question", {})
+        check(wres["r1"]["ok"] and q.get("answer") == "42", f"extract parses JSON wrapped in chatter ({wres['r1'].get('model')})")
+        check(q.get("pattern") == "trick" and q.get("tier") == 5, "invalid pattern/tier normalised (trick, nearest tier 5)")
+        check("llama-3.2-11b-vision-instruct:agree" in wres["calls"], "auto-accepts Llama 3.2 licence")
+        check(wres["blocked"] == 403, "other origins blocked")
+        check(wres["r3"]["ok"], "selftest endpoint works")
+        check(not wres["r4"]["ok"] and "binding" in wres["r4"]["error"], "clear error when AI binding missing")
+
         print("7. Other screens render")
         for route, sel, name in [("#/learn", ".pattern-list", "08_learn"), ("#/learn/visual", ".example", "09_learn_detail"),
                                  ("#/stats", ".stat-tiles", "10_stats"), ("#/plan", ".phase", "11_plan"),
                                  ("#/settings", ".form", "12_settings"), ("#/drills", ".pattern-grid", "13_drills"),
-                                 ("#/hard/1", ".seg", "14_hard")]:
+                                 ("#/hard/1", ".seg", "14_hard"), ("#/add", ".qform", "16_add")]:
             page.goto(url + route)
             page.wait_for_selector(sel)
             check(True, f"{route} renders")

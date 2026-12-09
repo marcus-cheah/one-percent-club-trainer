@@ -19,7 +19,7 @@ const newPlayer = () => ({
 // Settings are per device (sound, timer, show date); progress is per player.
 const defaultState = () => ({
   v: 2,
-  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true },
+  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, importUrl: '' },
   players: Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, newPlayer()])),
   order: [...DEFAULT_PLAYERS],
   current: null,
@@ -85,10 +85,42 @@ export function removePlayer(name) {
 }
 export function resetPlayer(name) { state.players[name] = newPlayer(); save(); }
 
-export function exportData() { return JSON.stringify(state, null, 2); }
+// ── Imported questions (device-wide, shared by all players; kept in their own key because photos are big) ──
+const CUSTOM_KEY = 'opc-custom-v1';
+function loadCustom() {
+  try { return JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]'); } catch { return []; }
+}
+let custom = loadCustom();
+QUESTIONS.push(...custom); // imported questions join every mode's pool
+function saveCustom() {
+  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(custom)); }
+  catch { throw new Error('Phone storage is full. Delete some imported questions or untick "keep photo".'); }
+}
+export function customQuestions() { return custom; }
+export function addCustom(q) {
+  const item = { ...q, id: 'my-' + Date.now().toString(36), mine: true };
+  custom.push(item);
+  try { saveCustom(); } catch (e) { custom.pop(); throw e; }
+  QUESTIONS.push(item);
+  return item;
+}
+export function deleteCustom(id) {
+  custom = custom.filter((q) => q.id !== id);
+  saveCustom();
+  const i = QUESTIONS.findIndex((q) => q.id === id);
+  if (i >= 0) QUESTIONS.splice(i, 1);
+}
+
+export function exportData() { return JSON.stringify({ ...state, custom }, null, 2); }
 export function importData(json) {
   const s = JSON.parse(json);
   if (!s || (s.v !== 1 && s.v !== 2)) throw new Error('Not a valid backup file');
+  if (Array.isArray(s.custom)) {
+    const have = new Set(custom.map((q) => q.id));
+    const incoming = s.custom.filter((q) => q && q.id && !have.has(q.id));
+    custom.push(...incoming); saveCustom(); QUESTIONS.push(...incoming);
+  }
+  delete s.custom;
   state = fromRaw(s);
   save();
 }

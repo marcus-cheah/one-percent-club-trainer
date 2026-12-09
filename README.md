@@ -57,7 +57,7 @@ Typed answers are compared case- and punctuation-insensitively. List alternative
 
 ## Roadmap
 
-- [ ] Photo import: snap a real question, and Claude vision extracts the question, answer and pattern (via a Cloudflare Worker proxy)
+- [x] Photo import: snap a question, and Cloudflare Workers AI (free) fills in the question, answer, pattern and tier. See [worker/README.md](worker/README.md). It can be swapped to Claude later.
 - [x] "Seen on the show" set: 35 real AU, UK and US questions, reworded, answer-checked and linked to sources
 - [x] More 5% and 1% questions, plus a "hard end" playbook in Learn
 - [ ] Picture-based real questions (most AU ones need the on-screen image)

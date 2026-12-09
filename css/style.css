@@ -283,3 +283,20 @@ h3 { font-size: 1.05rem; margin-bottom: 8px; }
 .hard-card { border-color: rgba(255,43,106,.45); }
 .strat .ex { font-style: italic; font-size: .85rem; }
 .seg { flex-wrap: wrap; } .seg button { min-width: 45%; }
+
+/* Add question */
+.add-btn { width: 100%; margin-top: 12px; }
+.photo-btn { display: block; text-align: center; padding: 22px; border-radius: 16px; border: 2px dashed var(--cyan); color: var(--cyan); font-weight: 800; font-size: 1.1rem; cursor: pointer; }
+.preview { display: block; max-width: 100%; max-height: 260px; margin: 12px auto 0; border-radius: 12px; }
+.q-img { display: block; max-width: 100%; max-height: 45vh; margin: 0 auto 14px; border-radius: 14px; border: 1px solid var(--line); }
+.form .stack { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; font-size: .85rem; color: var(--muted); }
+.form .col-field { flex-direction: column; align-items: stretch; }
+.form textarea, .form .stack input, .form .stack select, .form .col-field input {
+  font: inherit; font-size: 1rem; color: var(--text); background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 10px; padding: 10px; width: 100%; color-scheme: dark;
+}
+.form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.qform .btn.primary { width: 100%; margin-top: 12px; }
+.mine { list-style: none; padding: 0; margin: 0; }
+.mine li { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.mine li div { flex: 1; } .mine p { margin: 2px 0; } .mine small { color: var(--muted); } .mine .ans { font-size: .85rem; color: var(--muted); }
+.spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--cyan); border-right-color: transparent; border-radius: 50%; animation: spinGlow .7s linear infinite; vertical-align: -2px; }
