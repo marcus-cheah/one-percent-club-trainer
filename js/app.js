@@ -1,0 +1,469 @@
+import * as S from './store.js';
+import { sfx, buzz, confetti } from './fx.js';
+import { GENERAL_STRATEGY } from './patterns.js';
+
+const { PATTERNS, QUESTIONS, TIERS } = S;
+const app = document.getElementById('app');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pat = (id) => PATTERNS.find((p) => p.id === id);
+const money = (n) => '$' + Math.round(n).toLocaleString('en-AU');
+const pct = (x) => (x === null || x === undefined ? '–' : Math.round(x * 100) + '%');
+
+let cleanups = [];
+const onCleanup = (fn) => cleanups.push(fn);
+
+function render(html) {
+  app.innerHTML = html;
+  app.scrollTop = 0; window.scrollTo(0, 0);
+  app.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', () => { sfx.tap(); location.hash = el.dataset.go; }));
+}
+const backBtn = (to = '#/') => `<button class="icon-btn" data-go="${to}" aria-label="Back">←</button>`;
+const topbar = (title, to = '#/', right = '') => `<header class="topbar">${backBtn(to)}<h2>${esc(title)}</h2><div class="topbar-right">${right}</div></header>`;
+
+// ───────────── Router ─────────────
+function route() {
+  cleanups.forEach((f) => f()); cleanups = [];
+  const [path = '', arg] = location.hash.replace(/^#\/?/, '').split('/');
+  const routes = { '': home, drills, drill: () => drill(arg), daily, show, learn: () => (arg ? learnDetail(arg) : learn()), stats, settings: settingsView, plan };
+  (routes[path] || home)();
+}
+window.addEventListener('hashchange', route);
+
+// ───────────── Home ─────────────
+function daysToShow() { return S.daysBetween(S.todayStr(), S.settings().showDate); }
+
+function home() {
+  const days = daysToShow();
+  const streak = S.currentStreak();
+  const done = S.dailyDone();
+  render(`
+  <section class="home">
+    <div class="home-top">
+      <button class="icon-btn ghost" data-go="#/settings" aria-label="Settings">⚙️</button>
+    </div>
+    <div class="logo">
+      <div class="logo-ring"><span>1%</span></div>
+      <h1>CLUB<br><small>TRAINER</small></h1>
+    </div>
+
+    <div class="card countdown" data-go="#/plan">
+      <div>
+        <div class="big">${days >= 0 ? days : 0}</div>
+        <div class="label">${days > 0 ? 'days to show day' : days === 0 ? 'SHOW DAY! 🎬' : 'show day has passed'}</div>
+      </div>
+      <div class="streak ${streak ? 'on' : ''}">
+        <div class="big">🔥${streak}</div>
+        <div class="label">day streak</div>
+      </div>
+      <div class="chev">Plan ›</div>
+    </div>
+
+    <button class="hero-btn" data-go="#/show">
+      <span class="hero-emoji">🎬</span>
+      <span><b>Play the Show</b><small>90% → 1% · Aussie rules · 30s per question</small></span>
+    </button>
+
+    <div class="grid2">
+      <button class="tile ${done ? 'done' : 'pulse'}" data-go="#/daily">
+        <span class="tile-emoji">${done ? '✅' : '📅'}</span><b>Daily</b><small>${done ? 'Done today' : '10 questions'}</small>
+      </button>
+      <button class="tile" data-go="#/drills"><span class="tile-emoji">🎯</span><b>Drills</b><small>By pattern</small></button>
+      <button class="tile" data-go="#/learn"><span class="tile-emoji">📘</span><b>Learn</b><small>Pattern guide</small></button>
+      <button class="tile" data-go="#/stats"><span class="tile-emoji">📊</span><b>Stats</b><small>Your progress</small></button>
+    </div>
+    <p class="foot">${QUESTIONS.length} questions · ${PATTERNS.length} patterns</p>
+  </section>`);
+}
+
+// ───────────── Generic question runner ─────────────
+// Resolves { ok, given, ms, passed } after the user dismisses feedback.
+function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass = false, nextLabel = 'Next', exitTo = '#/' } = {}) {
+  return new Promise((resolve) => {
+    const p = pat(q.p);
+    const limit = S.settings().timer;
+    const numeric = !q.opts && q.a.every((a) => /^[0-9.]+$/.test(a));
+    render(`
+      <section class="quiz" data-qid="${q.id}">
+        <header class="topbar">${backBtn(exitTo)}<div class="hdr">${header}</div></header>
+        <div class="q-meta">
+          <div class="tier-badge"><span>${q.t}%</span></div>
+          <div class="chip">${p.icon} ${esc(p.name)}</div>
+        </div>
+        ${timed ? `<div class="timer"><div class="timer-fill"></div><span class="timer-num">${limit}</span></div>` : ''}
+        <div class="q-text">${esc(q.q)}</div>
+        <div class="answers">
+          ${q.opts
+            ? q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
+            : `<form class="type-form"><input class="type-in" autocomplete="off" autocapitalize="off" spellcheck="false" ${numeric ? 'inputmode="decimal"' : ''} placeholder="Type your answer"/><button class="lock" type="submit">Lock in 🔒</button></form>`}
+        </div>
+        ${allowPass ? '<button class="pass-btn">🛟 Use your pass</button>' : ''}
+        <div class="sheet hidden"></div>
+      </section>`);
+
+    const start = performance.now();
+    let finished = false, iv = null, lastSec = limit;
+    const stop = () => { if (iv) clearInterval(iv); iv = null; };
+    onCleanup(stop);
+
+    if (timed) {
+      const fill = app.querySelector('.timer-fill'), num = app.querySelector('.timer-num');
+      iv = setInterval(() => {
+        const left = Math.max(0, limit - (performance.now() - start) / 1000);
+        fill.style.width = (left / limit) * 100 + '%';
+        const sec = Math.ceil(left);
+        if (sec !== lastSec) {
+          lastSec = sec; num.textContent = sec;
+          if (sec <= 5 && sec > 0) { sfx.urgent(); buzz(30); app.querySelector('.timer').classList.add('urgent'); }
+          else if (sec <= 10 && sec > 0) sfx.tick();
+        }
+        if (left <= 0) submit(null);
+      }, 100);
+    }
+
+    const input = app.querySelector('.type-in');
+    if (input) setTimeout(() => input.focus(), 50);
+
+    function submit(given, passed = false) {
+      if (finished) return;
+      finished = true; stop();
+      const ms = Math.round(performance.now() - start);
+      if (passed) { resolve({ ok: null, given: null, ms, passed: true }); return; }
+      const ok = given !== null && S.isCorrect(q, given);
+      S.record(q, ok, ms, mode);
+      ok ? (sfx.correct(), buzz(40)) : (sfx.wrong(), buzz([80, 60, 120]));
+
+      app.querySelectorAll('.opt').forEach((b) => {
+        b.disabled = true;
+        const o = q.opts[+b.dataset.i];
+        if (o === q.a[0]) b.classList.add('right');
+        else if (o === given) b.classList.add('wrong');
+      });
+      if (input) { input.disabled = true; input.classList.add(ok ? 'right' : 'wrong'); }
+      app.querySelector('.pass-btn')?.remove();
+
+      const sheet = app.querySelector('.sheet');
+      sheet.innerHTML = `
+        <div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? '✅ Correct!' : given === null ? '⏰ Time\'s up!' : '❌ Not quite'}</div>
+        ${!ok ? `<div class="answer-line">Answer: <b>${esc(q.a[0])}</b></div>` : ''}
+        <p class="explain">💡 ${esc(q.x)}</p>
+        <details class="pattern-tip"><summary>${p.icon} How to spot <b>${esc(p.name)}</b></summary>
+          <p>${esc(p.spot)}</p><ul>${p.tips.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        </details>
+        <button class="next-btn">${esc(nextLabel)} →</button>`;
+      sheet.classList.remove('hidden');
+      requestAnimationFrame(() => sheet.classList.add('show'));
+      sheet.querySelector('.next-btn').addEventListener('click', () => { sfx.tap(); resolve({ ok, given, ms, passed: false }); });
+    }
+
+    app.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => submit(q.opts[+b.dataset.i])));
+    app.querySelector('.type-form')?.addEventListener('submit', (e) => { e.preventDefault(); if (input.value.trim()) submit(input.value); });
+    app.querySelector('.pass-btn')?.addEventListener('click', () => { sfx.tap(); submit(null, true); });
+  });
+}
+
+async function runQuiz({ questions, mode, title, exitTo, timed }) {
+  const results = [];
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    const dots = questions.map((_, j) => `<i class="${j < i ? (results[j].ok ? 'ok' : 'bad') : j === i ? 'cur' : ''}"></i>`).join('');
+    const r = await runQuestion(q, {
+      header: `<div class="hdr-title">${esc(title)} · ${i + 1}/${questions.length}</div><div class="dots">${dots}</div>`,
+      timed, mode, exitTo, nextLabel: i === questions.length - 1 ? 'See results' : 'Next',
+    });
+    results.push({ q, ...r });
+  }
+  return results;
+}
+
+function resultsView(results, { title, again, exitTo = '#/', extra = '' }) {
+  const score = results.filter((r) => r.ok).length;
+  const ratio = score / results.length;
+  if (ratio >= 0.8) { sfx.win(); confetti(); }
+  render(`
+    <section class="results">
+      ${topbar(title, exitTo)}
+      <div class="score-ring" style="--p:${ratio * 100}"><span>${score}/${results.length}</span></div>
+      <p class="score-msg">${ratio === 1 ? 'Perfect! 1% material 🏆' : ratio >= 0.8 ? 'Brilliant work! 🔥' : ratio >= 0.5 ? 'Solid. Review the misses below 👇' : 'Tough set. The explanations are where the learning is 💪'}</p>
+      ${extra}
+      <ul class="review">
+        ${results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}"><span>${r.ok ? '✅' : '❌'}</span><div><small>${r.q.t}% · ${esc(pat(r.q.p).name)}</small><p>${esc(r.q.q.split('\n')[0])}</p>${r.ok ? '' : `<p class="ans">Answer: <b>${esc(r.q.a[0])}</b>. ${esc(r.q.x)}</p>`}</div></li>`).join('')}
+      </ul>
+      <div class="row">
+        ${again ? '<button class="btn primary again">Go again</button>' : ''}
+        <button class="btn" data-go="#/">Home</button>
+      </div>
+    </section>`);
+  app.querySelector('.again')?.addEventListener('click', again);
+}
+
+// ───────────── Daily ─────────────
+async function daily() {
+  if (S.dailyDone()) {
+    const sc = S.getState().daily.scores[S.todayStr()];
+    render(`<section>${topbar('Daily Challenge')}
+      <div class="card center"><div class="huge">✅</div><h3>Done for today: ${sc}/10</h3>
+      <p>Streak: 🔥 ${S.currentStreak()} (best ${S.getState().daily.best})</p>
+      <p class="muted">A new set unlocks at midnight. Want more practice?</p>
+      <div class="row"><button class="btn primary" data-go="#/drill/mix">Smart Mix drill</button><button class="btn" data-go="#/show">Play the Show</button></div></div></section>`);
+    return;
+  }
+  const qs = S.dailySet();
+  const results = await runQuiz({ questions: qs, mode: 'daily', title: 'Daily', exitTo: '#/', timed: S.settings().drillTimer });
+  const score = results.filter((r) => r.ok).length;
+  S.completeDaily(score);
+  resultsView(results, { title: 'Daily Challenge', extra: `<p class="center">🔥 Streak: <b>${S.currentStreak()}</b> day${S.currentStreak() === 1 ? '' : 's'}</p>` });
+}
+
+// ───────────── Drills ─────────────
+function drills() {
+  render(`<section>${topbar('Pattern Drills')}
+    <button class="hero-btn small" data-go="#/drill/mix"><span class="hero-emoji">🧪</span><span><b>Smart Mix</b><small>Adapts to your weak spots and replays misses</small></span></button>
+    <div class="pattern-grid">
+      ${PATTERNS.map((p) => {
+        const s = S.patternStats(p.id);
+        const n = QUESTIONS.filter((q) => q.p === p.id).length;
+        return `<button class="ptile" data-go="#/drill/${p.id}">
+          <span class="tile-emoji">${p.icon}</span><b>${esc(p.name)}</b>
+          <small>${n} Qs · ${s.answered ? pct(s.acc) + ' correct' : 'not started'}</small>
+          <div class="meter"><i style="width:${s.acc === null ? 0 : s.acc * 100}%"></i></div>
+        </button>`;
+      }).join('')}
+    </div></section>`);
+}
+
+async function drill(pid) {
+  const isMix = pid === 'mix' || !pat(pid);
+  const qs = S.pickAdaptive(10, { patterns: isMix ? null : [pid] });
+  const title = isMix ? 'Smart Mix' : pat(pid).name;
+  const results = await runQuiz({ questions: qs, mode: 'drill', title, exitTo: '#/drills', timed: S.settings().drillTimer });
+  resultsView(results, { title, exitTo: '#/drills', again: () => (location.hash === `#/drill/${pid}` ? drill(pid) : (location.hash = `#/drill/${pid}`)) });
+}
+
+// ───────────── Show simulation (Australian rules) ─────────────
+function offer(title, body, a, b) {
+  return new Promise((resolve) => {
+    const div = document.createElement('div');
+    div.className = 'modal';
+    div.innerHTML = `<div class="modal-card"><h3>${title}</h3><p>${body}</p><div class="col"><button class="btn primary" data-v="a">${a}</button><button class="btn" data-v="b">${b}</button></div></div>`;
+    document.body.appendChild(div);
+    onCleanup(() => div.remove());
+    div.querySelectorAll('button').forEach((btn) => btn.addEventListener('click', () => { sfx.tap(); div.remove(); resolve(btn.dataset.v); }));
+  });
+}
+
+function show() {
+  render(`<section>${topbar('Play the Show')}
+    <div class="card rules">
+      <h3>🇦🇺 How it works</h3>
+      <ul>
+        <li>You're one of <b>100 players</b>, each with a <b>$1,000</b> stake.</li>
+        <li>15 questions from <b>90%</b> down to <b>1%</b>. You get <b>${S.settings().timer}s</b> for each one.</li>
+        <li>A wrong answer and you're out. Your $1,000 goes into the prize pot.</li>
+        <li>From the <b>50%</b> question you get <b>one pass</b>, but using it puts your $1,000 into the pot.</li>
+        <li>At <b>30%</b>, if you haven't passed, you can walk away with your $1,000.</li>
+        <li>At <b>1%</b>, take a share of <b>$10,000</b> or play for a share of the pot (up to $100,000).</li>
+      </ul>
+      <p class="muted small">Based on the Seven Network format (Seasons 1–4). Other players are simulated.</p>
+    </div>
+    <button class="hero-btn start-show"><span class="hero-emoji">🎬</span><span><b>Let's play!</b><small>Good luck 🍀</small></span></button>
+  </section>`);
+  app.querySelector('.start-show').addEventListener('click', () => { sfx.tap(); showGame(); });
+}
+
+function ladder(i) {
+  return `<div class="ladder">${TIERS.map((t, j) => `<i class="${j < i ? 'past' : j === i ? 'cur' : ''}">${t}</i>`).join('')}</div>`;
+}
+
+async function showGame() {
+  const used = new Set();
+  let passUsed = false, remaining = 100, pot = 0, end = null;
+
+  for (let i = 0; i < TIERS.length && !end; i++) {
+    const level = TIERS[i];
+
+    if (level === 30 && !passUsed) {
+      const v = await offer('💼 Walk-away offer', `You haven't used your pass. You can leave now with your <b>$1,000</b>, or keep playing.<br><br>Players left: <b>${remaining}</b> · Pot: <b>${money(pot)}</b>`, 'Keep playing 💪', 'Take $1,000 and leave');
+      if (v === 'b') { end = { reached: level, prize: 1000, how: 'Walked away at 30%' }; break; }
+    }
+
+    let finalists = remaining;
+    if (level === 1) {
+      const share = 10000 / finalists, potShare = pot / finalists;
+      const v = await offer('🏆 The 1% question', `You're one of <b>${finalists}</b> finalist${finalists > 1 ? 's' : ''}.<br><br>Take <b>${money(share)}</b> (your share of $10,000) and leave, or play the 1% question for <b>${money(potShare)}</b>${passUsed ? '' : ' + your $1,000'}?<br><br>${passUsed ? '⚠️ You used your pass: a wrong answer means you leave with nothing.' : '🛟 Pass unused: you keep $1,000 even if you get it wrong.'}`, `Play for ${money(potShare)}`, `Take ${money(share)}`);
+      if (v === 'b') { end = { reached: level, prize: share, how: 'Took the $10,000 share' }; break; }
+    }
+
+    const q = S.questionsForShowLevel(level, used);
+    used.add(q.id);
+    const r = await runQuestion(q, {
+      header: `<div class="hdr-title">💰 ${money(pot)} · 👥 ${remaining}${passUsed ? ' · pass used' : ''}</div>${ladder(i)}`,
+      timed: true, mode: 'show', exitTo: '#/show',
+      allowPass: level <= 50 && level !== 1 && !passUsed,
+      nextLabel: level === 1 ? 'Reveal' : `Next: ${TIERS[i + 1]}%`,
+    });
+
+    if (r.passed) {
+      passUsed = true; pot = Math.min(100000, pot + 1000);
+      buzz(50);
+    } else if (!r.ok) {
+      end = level === 1
+        ? { reached: level, prize: passUsed ? 0 : 1000, how: 'Missed the 1% question' }
+        : { reached: level, prize: 0, how: `Out on the ${level}% question` };
+      break;
+    }
+
+    if (level === 1) {
+      end = { reached: 1, prize: pot / finalists + (passUsed ? 0 : 1000), how: 'Answered the 1% question!', won: true };
+      break;
+    }
+    // Simulate other players dropping out.
+    const next = TIERS[i + 1];
+    const target = Math.max(1, Math.round(next * (0.8 + Math.random() * 0.4)));
+    const newRemaining = Math.max(1, Math.min(remaining, target));
+    pot = Math.min(100000, pot + (remaining - newRemaining) * 1000);
+    remaining = newRemaining;
+  }
+
+  S.recordShowRun({ reached: end.reached, prize: Math.round(end.prize), won: !!end.won });
+  if (end.prize > 0) { sfx.win(); confetti(end.won ? 160 : 60); }
+  render(`<section class="results">${topbar('Show Result', '#/show')}
+    <div class="card center end-card ${end.won ? 'won' : ''}">
+      <div class="huge">${end.won ? '🏆' : end.prize > 0 ? '💰' : '😬'}</div>
+      <h3>${esc(end.how)}</h3>
+      <div class="prize">${money(end.prize)}</div>
+      <p class="muted">Reached the <b>${end.reached}%</b> question</p>
+    </div>
+    <div class="row"><button class="btn primary again">Play again</button><button class="btn" data-go="#/">Home</button></div>
+  </section>`);
+  app.querySelector('.again').addEventListener('click', () => { sfx.tap(); showGame(); });
+}
+
+// ───────────── Learn ─────────────
+function learn() {
+  render(`<section>${topbar('Pattern Guide')}
+    <div class="card">
+      <h3>🧭 Game-day strategy</h3>
+      ${GENERAL_STRATEGY.map((g) => `<details class="strat"><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p></details>`).join('')}
+    </div>
+    <div class="pattern-list">
+      ${PATTERNS.map((p) => `<button class="plist" data-go="#/learn/${p.id}"><span class="tile-emoji">${p.icon}</span><div><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></div><span class="chev">›</span></button>`).join('')}
+    </div></section>`);
+}
+
+function learnDetail(pid) {
+  const p = pat(pid);
+  if (!p) return learn();
+  const s = S.patternStats(pid);
+  render(`<section class="learn">${topbar(p.name, '#/learn')}
+    <div class="card"><div class="huge">${p.icon}</div><p class="lead">${esc(p.summary)}</p>
+      <p><b>🔎 How to spot it:</b> ${esc(p.spot)}</p>
+      <p class="muted small">You: ${s.answered ? `${pct(s.acc)} correct over ${s.answered} answers · working at about the ${s.skillTier}% level` : 'not attempted yet'}</p></div>
+    <div class="card"><h3>🛠 Techniques</h3><ol>${p.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>
+    <div class="card example"><h3>🧩 Worked example</h3><p class="q-mini">${esc(p.example.q)}</p>
+      <details><summary>Tap to reveal</summary><p><b>${esc(p.example.a)}</b>. ${esc(p.example.why)}</p></details></div>
+    <div class="card warn"><h3>⚠️ Common traps</h3><ul>${p.traps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+    <button class="hero-btn small" data-go="#/drill/${p.id}"><span class="hero-emoji">🎯</span><span><b>Drill this pattern</b><small>10 adaptive questions</small></span></button>
+  </section>`);
+}
+
+// ───────────── Stats ─────────────
+function stats() {
+  const st = S.getState();
+  const log = st.log;
+  const total = log.length, correct = log.filter((l) => l.ok).length;
+  const avg = total ? log.reduce((a, l) => a + l.ms, 0) / total / 1000 : 0;
+  const runs = st.show.runs;
+  const bestRun = runs.reduce((b, r) => (!b || r.reached < b.reached || (r.reached === b.reached && r.prize > b.prize) ? r : b), null);
+
+  const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - (13 - i)); return S.todayStr(d); });
+  const perDay = days.map((d) => { const e = log.filter((l) => l.d === d); return { d, n: e.length, acc: e.length ? e.filter((l) => l.ok).length / e.length : null }; });
+  const maxN = Math.max(1, ...perDay.map((x) => x.n));
+
+  render(`<section class="stats">${topbar('Your Stats')}
+    <div class="stat-tiles">
+      <div class="stile"><b>${total}</b><small>answered</small></div>
+      <div class="stile"><b>${total ? pct(correct / total) : '–'}</b><small>accuracy</small></div>
+      <div class="stile"><b>${avg ? avg.toFixed(1) + 's' : '–'}</b><small>avg time</small></div>
+      <div class="stile"><b>🔥${S.currentStreak()}</b><small>streak (best ${st.daily.best})</small></div>
+      <div class="stile"><b>${runs.length}</b><small>shows played</small></div>
+      <div class="stile"><b>${bestRun ? bestRun.reached + '%' : '–'}</b><small>best show level</small></div>
+    </div>
+
+    <div class="card"><h3>Last 14 days</h3>
+      <div class="bars">${perDay.map((x) => `<div class="bar" title="${x.d}: ${x.n} Qs, ${pct(x.acc)}"><i style="height:${(x.n / maxN) * 100}%;--a:${x.acc ?? 0}"></i><small>${x.d.slice(8)}</small></div>`).join('')}</div>
+      <p class="muted small">Bar height = questions answered · colour = accuracy (pink → cyan)</p>
+    </div>
+
+    <div class="card"><h3>By pattern</h3>
+      ${PATTERNS.map((p) => { const s = S.patternStats(p.id); return `<div class="prow"><span>${p.icon} ${esc(p.name)}</span><div class="meter"><i style="width:${(s.acc ?? 0) * 100}%"></i></div><b>${pct(s.acc)}</b></div><div class="psub">${s.answered} answered · level ≈ ${s.skillTier}%</div>`; }).join('')}
+    </div>
+
+    <div class="card"><h3>By difficulty</h3>
+      ${TIERS.map((t) => { const e = log.filter((l) => l.t === t); const a = e.length ? e.filter((l) => l.ok).length / e.length : null; return `<div class="prow"><span>${t}%</span><div class="meter"><i style="width:${(a ?? 0) * 100}%"></i></div><b>${pct(a)}</b></div>`; }).join('')}
+    </div>
+  </section>`);
+}
+
+// ───────────── Settings ─────────────
+function settingsView() {
+  const s = S.settings();
+  render(`<section>${topbar('Settings')}
+    <div class="card form">
+      <label class="toggle"><span>🔊 Sound</span><input type="checkbox" data-k="sound" ${s.sound ? 'checked' : ''}></label>
+      <label class="toggle"><span>📳 Vibration</span><input type="checkbox" data-k="haptics" ${s.haptics ? 'checked' : ''}></label>
+      <label class="toggle"><span>⏱ Timer in drills and daily</span><input type="checkbox" data-k="drillTimer" ${s.drillTimer ? 'checked' : ''}></label>
+      <label class="field"><span>Seconds per question</span>
+        <select data-k="timer">${[20, 30, 45, 60].map((n) => `<option ${s.timer === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="field"><span>🎬 Show day</span><input type="date" data-k="showDate" value="${s.showDate}"></label>
+    </div>
+    <div class="card form">
+      <h3>Backup</h3>
+      <p class="muted small">Progress is saved on this device only. Export a backup now and then.</p>
+      <div class="row"><button class="btn export">Export</button><label class="btn">Import<input type="file" accept="application/json" class="import" hidden></label></div>
+      <button class="btn danger reset">Reset all progress</button>
+    </div></section>`);
+
+  app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
+    const k = el.dataset.k;
+    S.setSetting(k, el.type === 'checkbox' ? el.checked : k === 'timer' ? Number(el.value) : el.value);
+  }));
+  app.querySelector('.export').addEventListener('click', () => {
+    const blob = new Blob([S.exportData()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `1pct-trainer-backup-${S.todayStr()}.json`; a.click();
+  });
+  app.querySelector('.import').addEventListener('change', async (e) => {
+    try { S.importData(await e.target.files[0].text()); alert('Backup restored ✅'); route(); } catch (err) { alert('Import failed: ' + err.message); }
+  });
+  app.querySelector('.reset').addEventListener('click', () => { if (confirm('Delete ALL progress? This cannot be undone.')) { S.resetAll(); route(); } });
+}
+
+// ───────────── Training plan ─────────────
+function plan() {
+  const today = S.todayStr(), showDate = S.settings().showDate;
+  const total = Math.max(1, S.daysBetween(today, showDate));
+  const addDays = (n) => { const d = new Date(today + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
+  const taper = Math.min(7, Math.max(1, Math.round(total * 0.12)));
+  const rest = total - taper;
+  const p1 = Math.round(rest * 0.3), p2 = Math.round(rest * 0.4), p3 = rest - p1 - p2;
+  const phases = [
+    { n: '1. Foundations', d: p1, icon: '🧱', todo: ['Read one pattern in Learn each day', 'One pattern drill per day, rotating through all 9', 'Daily challenge'] },
+    { n: '2. Weak-spot grind', d: p2, icon: '🎯', todo: ['2× Smart Mix drills a day (it targets your misses)', 'Daily challenge, keep the streak', 'Play the Show 2–3× a week'] },
+    { n: '3. Show conditions', d: p3, icon: '🎬', todo: ['Play the Show daily, on the clock', 'Re-read the explanations for every miss', 'Practise strategy: when to pass, when to walk'] },
+    { n: '4. Taper', d: taper, icon: '🧘', todo: ['Light daily challenge only', 'Re-read Game-day strategy', 'Sleep well. Calm brains read questions properly'] },
+  ];
+  let cursor = 0;
+  render(`<section>${topbar('Training Plan')}
+    <div class="card center"><div class="big">${S.daysBetween(today, showDate)}</div><div class="label">days until ${new Date(showDate + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    <p class="muted small">Change the date in ⚙️ Settings.</p></div>
+    ${phases.map((ph) => {
+      const from = cursor; cursor += ph.d;
+      const current = from === 0 && ph.d > 0; // plan always starts today, so the first non-empty phase is "now"
+      return `<div class="card phase ${current ? 'current' : ''}"><h3>${ph.icon} ${ph.n}${current ? ' <span class="chip">NOW</span>' : ''}</h3>
+        <p class="muted small">${ph.d > 0 ? `${addDays(from)} – ${addDays(cursor - 1)} · ${ph.d} day${ph.d > 1 ? 's' : ''}` : 'skipped (not enough time)'}</p>
+        <ul>${ph.todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+    }).join('')}
+  </section>`);
+}
+
+route();
