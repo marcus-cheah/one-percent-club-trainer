@@ -218,7 +218,7 @@ def main():
         page.wait_for_selector(".score-ring")
         page.goto(url + "#/")
         page.wait_for_selector(".countdown")
-        check("🔥1" in page.inner_text(".countdown"), "streak shows 1")
+        check(page.inner_text(".countdown .streak .big").strip() == "1", "streak shows 1")
         check(page.is_visible(".tile.done"), "daily tile marked done")
         shot(page, "07_home_after")
 

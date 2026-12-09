@@ -1,9 +1,9 @@
 // Offline cache. Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = `opc-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/store.js', 'js/questions.js', 'js/patterns.js', 'js/fx.js', 'js/generators.js',
+  'js/app.js', 'js/store.js', 'js/questions.js', 'js/patterns.js', 'js/fx.js', 'js/generators.js', 'js/icons.js', 'fonts/bricolage-latin.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

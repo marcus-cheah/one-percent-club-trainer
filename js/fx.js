@@ -37,7 +37,7 @@ export function buzz(pattern) {
 }
 
 export function confetti(n = 80) {
-  const colors = ['#ff2bd6', '#8a5cff', '#2de2e6', '#ffd23f', '#ffffff'];
+  const colors = ['#f2b84b', '#f3efe6', '#8aa8ff', '#e8a23a', '#4fd18b'];
   const layer = document.createElement('div');
   layer.className = 'confetti';
   for (let i = 0; i < n; i++) {

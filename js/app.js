@@ -2,6 +2,7 @@ import * as S from './store.js';
 import { sfx, buzz, confetti } from './fx.js';
 import { GENERAL_STRATEGY, HARD_END } from './patterns.js';
 import { GENERATORS, generateSet, generateForTier, generate } from './generators.js';
+import { icon, tierRing, avatar } from './icons.js';
 
 const { PATTERNS, QUESTIONS, TIERS } = S;
 const app = document.getElementById('app');
@@ -18,7 +19,9 @@ function render(html) {
   app.scrollTop = 0; window.scrollTo(0, 0);
   app.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', () => { sfx.tap(); location.hash = el.dataset.go; }));
 }
-const backBtn = (to = '#/') => `<button class="icon-btn" data-go="${to}" aria-label="Back">←</button>`;
+const backBtn = (to = '#/') => `<button class="icon-btn" data-go="${to}" aria-label="Back">${icon('back')}</button>`;
+const kicker = (txt, ic) => `<p class="kicker">${ic ? icon(ic) : ''}${txt}</p>`;
+const patTag = (p) => `<span class="pat-tag">${icon(p.id)}${esc(p.name)}</span>`;
 const topbar = (title, to = '#/', right = '') => `<header class="topbar">${backBtn(to)}<h2>${esc(title)}</h2><div class="topbar-right">${right}</div></header>`;
 
 // ───────────── Router ─────────────
@@ -38,24 +41,23 @@ window.addEventListener('hashchange', route);
 // ───────────── Player picker ─────────────
 function playersView() {
   const cur = S.currentPlayer();
-  const avatars = ['🦊', '🐨', '🦘', '🐙', '🦉', '🐯', '🐼', '🦄'];
   render(`<section class="players">
-    ${cur ? topbar('Switch player') : '<div class="logo small"><div class="logo-ring"><span>1%</span></div></div>'}
-    <h2 class="center who">Who's playing?</h2>
+    ${cur ? topbar('Switch player') : '<div class="wordmark small"><span class="wm-num">1<em>%</em></span><span class="wm-label">Club<br>Trainer</span></div>'}
+    <h2 class="who">Who's playing?</h2>
     <div class="player-list">
       ${S.players().map((n, i) => {
         const pl = S.getState().players[n];
         const answered = pl.log.length;
         return `<button class="player ${n === cur ? 'cur' : ''}" data-name="${esc(n)}">
-          <span class="avatar">${avatars[i % avatars.length]}</span>
-          <span class="pname"><b>${esc(n)}</b><small>${answered ? `${answered} answered · 🔥${pl.daily.streak}` : 'New player'}</small></span>
-          ${n === cur ? '<span class="chip">playing</span>' : '<span class="chev">›</span>'}
+          ${avatar(n, i)}
+          <span class="pname"><b>${esc(n)}</b><small>${answered ? `${answered} answered · ${pl.daily.streak}-day streak` : 'New player'}</small></span>
+          ${n === cur ? '<span class="chip">Playing</span>' : `<span class="chev">${icon('chevron')}</span>`}
         </button>`;
       }).join('')}
     </div>
     <form class="add-player">
       <input class="type-in" maxlength="20" placeholder="Add a player…" autocomplete="off" />
-      <button class="lock" type="submit">＋</button>
+      <button class="lock" type="submit" aria-label="Add player">${icon('plus')}</button>
     </form>
   </section>`);
   app.querySelectorAll('.player').forEach((b) => b.addEventListener('click', () => {
@@ -75,50 +77,55 @@ function home() {
   const days = daysToShow();
   const streak = S.currentStreak();
   const done = S.dailyDone();
+  const who = S.currentPlayer();
+  const idx = S.players().indexOf(who);
+  const row = (go, ic, title, sub, cls = '') => `<button class="tile ${cls}" data-go="${go}"><span class="tile-ic">${icon(ic)}</span><span class="tile-txt"><b>${title}</b><small>${sub}</small></span><span class="chev">${icon('chevron')}</span></button>`;
   render(`
   <section class="home">
     <div class="home-top">
-      <button class="player-chip" data-go="#/players">👤 ${esc(S.currentPlayer())} <span>▾</span></button>
-      <button class="icon-btn ghost" data-go="#/settings" aria-label="Settings">⚙️</button>
-    </div>
-    <div class="logo">
-      <div class="logo-ring"><span>1%</span></div>
-      <h1>CLUB<br><small>TRAINER</small></h1>
+      <button class="player-chip" data-go="#/players">${avatar(who, idx)}<span>${esc(who)}</span></button>
+      <button class="icon-btn ghost" data-go="#/settings" aria-label="Settings">${icon('sliders')}</button>
     </div>
 
-    <div class="card countdown" data-go="#/plan">
-      <div>
-        <div class="big">${days >= 0 ? days : 0}</div>
-        <div class="label">${days > 0 ? 'days to show day' : days === 0 ? 'SHOW DAY! 🎬' : 'show day has passed'}</div>
-      </div>
-      <div class="streak ${streak ? 'on' : ''}">
-        <div class="big">🔥${streak}</div>
-        <div class="label">day streak</div>
-      </div>
-      <div class="chev">Plan ›</div>
+    <div class="wordmark logo">
+      <span class="wm-num">1<em>%</em></span>
+      <span class="wm-label">Club<br>Trainer</span>
     </div>
 
-    <button class="hero-btn" data-go="#/show">
-      <span class="hero-emoji">🎬</span>
-      <span><b>Play the Show</b><small>90% → 1% · Aussie rules · 30s per question</small></span>
+    <div class="countdown" data-go="#/plan">
+      <div class="cd-item"><b class="big">${days >= 0 ? days : 0}</b><span class="label">${days > 0 ? 'days to show day' : days === 0 ? 'Show day' : 'Show day passed'}</span></div>
+      <div class="cd-item streak ${streak ? 'on' : ''}"><b class="big">${icon('flame')}${streak}</b><span class="label">day streak</span></div>
+      <span class="chev">Plan${icon('chevron')}</span>
+    </div>
+
+    <button class="feature show-feature hero-btn" data-go="#/show">
+      <span class="ladder-art" aria-hidden="true">${TIERS.map((t) => `<i>${t}</i>`).join('')}</span>
+      <span class="feature-body">
+        <span class="kicker">${icon('spotlight')}Full episode</span>
+        <b>Play the Show</b>
+        <small>Aussie rules · 15 questions · ${S.settings().timer}s each</small>
+      </span>
+      <span class="feature-cta">${icon('play')}</span>
     </button>
 
-    <button class="hero-btn hard-btn" data-go="#/hard/1">
-      <span class="hero-emoji">💀</span>
-      <span><b>1% Practice</b><small>Only the hardest questions · cycles through all of them</small></span>
+    <button class="feature hard-feature hero-btn hard-btn" data-go="#/hard/1">
+      <span class="feature-body">
+        <span class="kicker gold">${icon('sliver')}Hardest only</span>
+        <b>1% Practice</b>
+        <small>Works through every 1% question with no repeats</small>
+      </span>
+      <span class="feature-cta">${icon('chevron')}</span>
     </button>
 
-    <div class="grid2">
-      <button class="tile ${done ? 'done' : 'pulse'}" data-go="#/daily">
-        <span class="tile-emoji">${done ? '✅' : '📅'}</span><b>Daily</b><small>${done ? 'Done today' : '10 questions'}</small>
-      </button>
-      <button class="tile" data-go="#/drills"><span class="tile-emoji">🎯</span><b>Drills</b><small>By pattern</small></button>
-      <button class="tile" data-go="#/endless"><span class="tile-emoji">♾️</span><b>Endless</b><small>Fresh questions</small></button>
-      <button class="tile" data-go="#/learn"><span class="tile-emoji">📘</span><b>Learn</b><small>Pattern guide</small></button>
-      <button class="tile" data-go="#/stats"><span class="tile-emoji">📊</span><b>Stats</b><small>Your progress</small></button>
-      <button class="tile" data-go="#/add"><span class="tile-emoji">📸</span><b>Add</b><small>From a photo</small></button>
+    <div class="tile-list">
+      ${row('#/daily', done ? 'check' : 'calendar', 'Daily', done ? 'Done today. Back tomorrow' : '10 questions picked for you', done ? 'done' : 'pulse')}
+      ${row('#/drills', 'target', 'Drills', 'Practise one pattern at a time')}
+      ${row('#/endless', 'infinity', 'Endless', 'Fresh questions every time')}
+      ${row('#/learn', 'book', 'Learn', 'How each pattern works')}
+      ${row('#/stats', 'bars', 'Stats', 'Accuracy, streaks, show history')}
+      ${row('#/add', 'camera', 'Add a question', 'From a photo or screenshot')}
     </div>
-    <p class="foot">${QUESTIONS.length} questions + ${GENERATORS.length} endless generators · ${PATTERNS.length} patterns</p>
+    <p class="foot">${QUESTIONS.length} questions · ${GENERATORS.length} endless recipes · ${PATTERNS.length} patterns</p>
   </section>`);
 }
 
@@ -133,19 +140,22 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
       <section class="quiz" data-qid="${q.id}">
         <header class="topbar">${backBtn(exitTo)}<div class="hdr">${header}</div></header>
         <div class="q-meta">
-          <div class="tier-badge"><span>${q.t}%</span></div>
-          <div class="chip">${p.icon} ${esc(p.name)}</div>
-          ${q.src ? `<div class="chip tv">📺 ${esc(q.src.c)}</div>` : ''}
+          ${tierRing(q.t)}
+          <div class="q-meta-txt">
+            ${patTag(p)}
+            ${q.src ? `<span class="tv-tag">${icon('tv')}Seen on TV · ${esc(q.src.c)}</span>` : q.gen ? `<span class="tv-tag gen">${icon('infinity')}Fresh</span>` : ''}
+          </div>
+          ${timed ? `<div class="timer-num">${limit}</div>` : ''}
         </div>
-        ${timed ? `<div class="timer"><div class="timer-fill"></div><span class="timer-num">${limit}</span></div>` : ''}
+        ${timed ? `<div class="timer"><div class="timer-fill"></div></div>` : ''}
         ${q.img ? `<img class="q-img" src="${q.img}" alt="Question photo">` : ''}
         ${q.q ? `<div class="q-text">${esc(q.q)}</div>` : ''}
         <div class="answers">
           ${q.opts
-            ? q.opts.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')
-            : `<form class="type-form"><input class="type-in" autocomplete="off" autocapitalize="off" spellcheck="false" ${numeric ? 'inputmode="decimal"' : ''} placeholder="Type your answer"/><button class="lock" type="submit">Lock in 🔒</button></form>`}
+            ? q.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${'ABCDEF'[i]}</span><span class="opt-txt">${esc(o)}</span></button>`).join('')
+            : `<form class="type-form"><input class="type-in" autocomplete="off" autocapitalize="off" spellcheck="false" ${numeric ? 'inputmode="decimal"' : ''} placeholder="Your answer"/><button class="lock" type="submit">${icon('lock')}Lock in</button></form>`}
         </div>
-        ${allowPass ? '<button class="pass-btn">🛟 Use your pass</button>' : ''}
+        ${allowPass ? `<button class="pass-btn">${icon('buoy')}Use your pass</button>` : ''}
         <div class="sheet hidden"></div>
       </section>`);
 
@@ -192,15 +202,16 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
       app.querySelector('.pass-btn')?.remove();
 
       const sheet = app.querySelector('.sheet');
+      sheet.classList.add(ok ? 'is-ok' : 'is-bad');
       sheet.innerHTML = `
-        <div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? '✅ Correct!' : given === null ? '⏰ Time\'s up!' : '❌ Not quite'}</div>
-        ${!ok ? `<div class="answer-line">Answer: <b>${esc(q.a[0])}</b></div>` : ''}
-        <p class="explain">💡 ${esc(q.x)}</p>
-        ${q.src ? `<p class="src">📺 Seen on The 1% Club ${esc(q.src.c)}${q.src.w ? ' · ' + esc(q.src.w) : ''}${q.src.u ? ` · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a>` : ''}${q.mine ? ' · added by you' : ''}</p>` : q.mine ? '<p class="src">📸 Added by you</p>' : ''}
-        <details class="pattern-tip"><summary>${p.icon} How to spot <b>${esc(p.name)}</b></summary>
+        <div class="verdict ${ok ? 'ok' : 'bad'}"><span class="v-ic">${icon(ok ? 'check' : given === null ? 'clock' : 'cross')}</span>${ok ? 'Correct' : given === null ? 'Out of time' : 'Not quite'}</div>
+        ${!ok ? `<div class="answer-line"><span class="label">Answer</span><b>${esc(q.a[0])}</b></div>` : ''}
+        <p class="explain">${esc(q.x)}</p>
+        ${q.src ? `<p class="src">${icon('tv')}Seen on The 1% Club ${esc(q.src.c)}${q.src.w ? ' · ' + esc(q.src.w) : ''}${q.src.u ? ` · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a>` : ''}${q.mine ? ' · added by you' : ''}</p>` : q.mine ? `<p class="src">${icon('camera')}Added by you</p>` : ''}
+        <details class="pattern-tip"><summary>${icon('search')}How to spot ${esc(p.name)}</summary>
           <p>${esc(p.spot)}</p><ul>${p.tips.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         </details>
-        <button class="next-btn">${esc(nextLabel)} →</button>`;
+        <button class="next-btn">${esc(nextLabel)}${icon('chevron')}</button>`;
       sheet.classList.remove('hidden');
       requestAnimationFrame(() => sheet.classList.add('show'));
       sheet.querySelector('.next-btn').addEventListener('click', () => { sfx.tap(); resolve({ ok, given, ms, passed: false }); });
@@ -233,11 +244,11 @@ function resultsView(results, { title, again, exitTo = '#/', extra = '' }) {
   render(`
     <section class="results">
       ${topbar(title, exitTo)}
-      <div class="score-ring" style="--p:${ratio * 100}"><span>${score}/${results.length}</span></div>
-      <p class="score-msg">${ratio === 1 ? 'Perfect! 1% material 🏆' : ratio >= 0.8 ? 'Brilliant work! 🔥' : ratio >= 0.5 ? 'Solid. Review the misses below 👇' : 'Tough set. The explanations are where the learning is 💪'}</p>
+      <div class="score-ring" style="--p:${ratio * 100}"><span>${score}<small>/${results.length}</small></span></div>
+      <p class="score-msg">${ratio === 1 ? 'Perfect. That\'s 1% material.' : ratio >= 0.8 ? 'Strong set.' : ratio >= 0.5 ? 'Solid. Go through the misses below.' : 'Tough set. The explanations are where the learning is.'}</p>
       ${extra}
       <ul class="review">
-        ${results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}"><span>${r.ok ? '✅' : '❌'}</span><div><small>${r.q.t}% · ${esc(pat(r.q.p).name)}</small><p>${esc(r.q.q.split('\n')[0])}</p>${r.ok ? '' : `<p class="ans">Answer: <b>${esc(r.q.a[0])}</b>. ${esc(r.q.x)}</p>`}</div></li>`).join('')}
+        ${results.map((r) => `<li class="${r.ok ? 'ok' : 'bad'}"><span class="mark">${icon(r.ok ? 'check' : 'cross')}</span><div><small>${r.q.t}% · ${esc(pat(r.q.p).name)}</small><p>${esc((r.q.q || 'Photo question').split('\n')[0])}</p>${r.ok ? '' : `<p class="ans">Answer: <b>${esc(r.q.a[0])}</b>. ${esc(r.q.x)}</p>`}</div></li>`).join('')}
       </ul>
       <div class="row">
         ${again ? '<button class="btn primary again">Go again</button>' : ''}
@@ -252,8 +263,8 @@ async function daily() {
   if (S.dailyDone()) {
     const sc = S.me().daily.scores[S.todayStr()];
     render(`<section>${topbar('Daily Challenge')}
-      <div class="card center"><div class="huge">✅</div><h3>Done for today: ${sc}/10</h3>
-      <p>Streak: 🔥 ${S.currentStreak()} (best ${S.me().daily.best})</p>
+      <div class="card center"><div class="hero-ic ok">${icon('check')}</div><h3>Done for today: ${sc}/10</h3>
+      <p class="streak-line">${icon('flame')}${S.currentStreak()}-day streak <span class="muted">· best ${S.me().daily.best}</span></p>
       <p class="muted">A new set unlocks at midnight. Want more practice?</p>
       <div class="row"><button class="btn primary" data-go="#/drill/mix">Smart Mix drill</button><button class="btn" data-go="#/show">Play the Show</button></div></div></section>`);
     return;
@@ -262,19 +273,19 @@ async function daily() {
   const results = await runQuiz({ questions: qs, mode: 'daily', title: 'Daily', exitTo: '#/', timed: S.settings().drillTimer });
   const score = results.filter((r) => r.ok).length;
   S.completeDaily(score);
-  resultsView(results, { title: 'Daily Challenge', extra: `<p class="center">🔥 Streak: <b>${S.currentStreak()}</b> day${S.currentStreak() === 1 ? '' : 's'}</p>` });
+  resultsView(results, { title: 'Daily Challenge', extra: `<p class="center streak-line">${icon('flame')}<b>${S.currentStreak()}</b>-day streak</p>` });
 }
 
 // ───────────── Drills ─────────────
 function drills() {
   render(`<section>${topbar('Pattern Drills')}
-    <button class="hero-btn small" data-go="#/drill/mix"><span class="hero-emoji">🧪</span><span><b>Smart Mix</b><small>Adapts to your weak spots and replays misses</small></span></button>
+    <button class="feature hero-btn small" data-go="#/drill/mix"><span class="feature-body"><span class="kicker">${icon('target')}Adaptive</span><b>Smart Mix</b><small>Leans on your weak spots and replays misses</small></span><span class="feature-cta">${icon('play')}</span></button>
     <div class="pattern-grid">
       ${PATTERNS.map((p) => {
         const s = S.patternStats(p.id);
         const n = QUESTIONS.filter((q) => q.p === p.id).length;
         return `<button class="ptile" data-go="#/drill/${p.id}">
-          <span class="tile-emoji">${p.icon}</span><b>${esc(p.name)}</b>
+          <span class="tile-ic">${icon(p.id)}</span><b>${esc(p.name)}</b>
           <small>${n} Qs · ${s.answered ? pct(s.acc) + ' correct' : 'not started'}</small>
           <div class="meter"><i style="width:${s.acc === null ? 0 : s.acc * 100}%"></i></div>
         </button>`;
@@ -308,7 +319,7 @@ function offer(title, body, a, b) {
 function show() {
   render(`<section>${topbar('Play the Show')}
     <div class="card rules">
-      <h3>🇦🇺 How it works</h3>
+      <h3>How the Australian show works</h3>
       <ul>
         <li>You're one of <b>100 players</b>, each with a <b>$1,000</b> stake.</li>
         <li>15 questions from <b>90%</b> down to <b>1%</b>. You get <b>${S.settings().timer}s</b> for each one.</li>
@@ -319,7 +330,7 @@ function show() {
       </ul>
       <p class="muted small">Based on the Seven Network format (Seasons 1–4). Other players are simulated.</p>
     </div>
-    <button class="hero-btn start-show"><span class="hero-emoji">🎬</span><span><b>Let's play!</b><small>Good luck 🍀</small></span></button>
+    <button class="btn primary big start-show">${icon('play')}Start the show</button>
   </section>`);
   app.querySelector('.start-show').addEventListener('click', () => { sfx.tap(); showGame(); });
 }
@@ -343,7 +354,7 @@ async function showGame() {
   };
   const askPractice = async (title, msg) => (await offer(title,
     `${msg}<br><br>Official result saved: <b>${esc(official.how)}</b> (${money(official.prize)}).<br><br>Keep playing the rest of the ladder for practice? Your stats will still show this result.`,
-    'Keep practising 💪', 'See result')) === 'a';
+    'Keep practising', 'See result')) === 'a';
 
   for (let i = 0; i < TIERS.length; i++) {
     const level = TIERS[i];
@@ -351,19 +362,19 @@ async function showGame() {
     let finalists = remaining;
 
     if (!official && level === 30 && !passUsed) {
-      const v = await offer('💼 Walk-away offer', `You haven't used your pass. You can leave now with your <b>$1,000</b>, or keep playing.<br><br>Players left: <b>${remaining}</b> · Pot: <b>${money(pot)}</b>`, 'Keep playing 💪', 'Take $1,000 and leave');
+      const v = await offer(`${icon('door')}Walk-away offer`, `You haven't used your pass. You can leave now with your <b>$1,000</b>, or keep playing.<br><br>Players left: <b>${remaining}</b> · Pot: <b>${money(pot)}</b>`, 'Keep playing', 'Take $1,000 and leave');
       if (v === 'b') {
         lockOfficial({ reached: level, prize: 1000, how: 'Walked away at 30%' });
-        if (!(await askPractice('💼 You walked away', 'Smart money!'))) break;
+        if (!(await askPractice(`${icon('door')}You walked away`, 'Smart money.'))) break;
       }
     }
 
     if (!official && level === 1) {
       const share = 10000 / finalists, potShare = pot / finalists;
-      const v = await offer('🏆 The 1% question', `You're one of <b>${finalists}</b> finalist${finalists > 1 ? 's' : ''}.<br><br>Take <b>${money(share)}</b> (your share of $10,000) and leave, or play the 1% question for <b>${money(potShare)}</b>${passUsed ? '' : ' + your $1,000'}?<br><br>${passUsed ? '⚠️ You used your pass: a wrong answer means you leave with nothing.' : '🛟 Pass unused: you keep $1,000 even if you get it wrong.'}`, `Play for ${money(potShare)}`, `Take ${money(share)}`);
+      const v = await offer(`${icon('trophy')}The 1% question`, `You're one of <b>${finalists}</b> finalist${finalists > 1 ? 's' : ''}.<br><br>Take <b>${money(share)}</b> (your share of $10,000) and leave, or play the 1% question for <b>${money(potShare)}</b>${passUsed ? '' : ' + your $1,000'}?<br><br>${passUsed ? 'You used your pass, so a wrong answer means you leave with nothing.' : 'Your pass is unused, so you keep $1,000 even if you get it wrong.'}`, `Play for ${money(potShare)}`, `Take ${money(share)}`);
       if (v === 'b') {
         lockOfficial({ reached: level, prize: share, how: 'Took the $10,000 share' });
-        if (!(await askPractice('💰 You took the money', 'Want to see if you\'d have got the 1% question?'))) break;
+        if (!(await askPractice(`${icon('coins')}You took the money`, 'Want to see if you\'d have got the 1% question?'))) break;
       }
     }
 
@@ -372,8 +383,8 @@ async function showGame() {
     used.add(q.id);
     const r = await runQuestion(q, {
       header: official
-        ? `<div class="hdr-title practice-tag">🏋️ PRACTICE · ${esc(official.how)}</div>${ladder(i)}`
-        : `<div class="hdr-title">💰 ${money(pot)} · 👥 ${remaining}${passUsed ? ' · pass used' : ''}</div>${ladder(i)}`,
+        ? `<div class="hdr-title practice-tag">PRACTICE · ${esc(official.how)}</div>${ladder(i)}`
+        : `<div class="hdr-title"><span class="pot">${icon('coins')}${money(pot)}</span><span>${icon('user')}${remaining} left</span>${passUsed ? '<span class="muted">pass used</span>' : ''}</div>${ladder(i)}`,
       timed: true, mode: official ? 'show-practice' : 'show', exitTo: '#/show',
       allowPass: !official && level <= 50 && level !== 1 && !passUsed,
       nextLabel: isLast ? (official ? 'Finish' : 'Reveal') : `Next: ${TIERS[i + 1]}%`,
@@ -392,7 +403,7 @@ async function showGame() {
     } else if (!r.ok) {
       if (level === 1) { lockOfficial({ reached: 1, prize: passUsed ? 0 : 1000, how: 'Missed the 1% question' }); break; }
       lockOfficial({ reached: level, prize: 0, how: `Out on the ${level}% question` });
-      if (!(await askPractice('😬 You\'re out!', `That was the ${level}% question.`))) break;
+      if (!(await askPractice(`${icon('cross')}You're out`, `That was the ${level}% question.`))) break;
       continue;
     }
 
@@ -412,13 +423,13 @@ async function showGame() {
   if (end.prize > 0) { sfx.win(); confetti(end.won ? 160 : 60); }
   const practiceCard = practice.answered ? `
     <div class="card practice-card">
-      <h3>🏋️ Practice after the official result</h3>
+      <h3>Practice after the official result</h3>
       <p><b>${practice.correct}/${practice.answered}</b> correct on the rest of the ladder.</p>
-      <p class="muted small">${practice.wouldReach === null ? 'You got every remaining question right! 🔥' : `Your next miss was at the ${practice.wouldReach}% question.`} Practice answers count toward your pattern stats, not your show result.</p>
+      <p class="muted small">${practice.wouldReach === null ? 'You got every remaining question right.' : `Your next miss was at the ${practice.wouldReach}% question.`} Practice answers count toward your pattern stats, not your show result.</p>
     </div>` : '';
   render(`<section class="results">${topbar('Show Result', '#/show')}
     <div class="card center end-card ${end.won ? 'won' : ''}">
-      <div class="huge">${end.won ? '🏆' : end.prize > 0 ? '💰' : '😬'}</div>
+      <div class="hero-ic ${end.won ? 'gold' : end.prize > 0 ? 'gold' : 'bad'}">${icon(end.won ? 'trophy' : end.prize > 0 ? 'coins' : 'cross')}</div>
       <h3>${esc(end.how)}</h3>
       <div class="prize">${money(end.prize)}</div>
       <p class="muted">Official result · reached the <b>${end.reached}%</b> question</p>
@@ -435,12 +446,13 @@ async function hard(key) {
   const prog = S.hardProgress(f.key);
   render(`<section>${topbar('1% Practice')}
     <div class="card center">
-      <div class="huge">💀</div>
+      <div class="hero-ic gold">${icon('sliver')}</div>
       <p class="lead">Only the hardest questions. Every one comes up before any repeats.</p>
       <div class="seg">${S.HARD_FILTERS.map((x) => `<button class="${x.key === f.key ? 'on' : ''}" data-go="#/hard/${x.key}">${x.label}<small>${S.hardPool(x).length} Qs</small></button>`).join('')}</div>
       <p class="muted small">This cycle: <b>${prog.done}/${prog.total}</b> seen${prog.done === 0 ? ' (a new shuffle)' : ''}</p>
     </div>
-    <button class="hero-btn hard-btn go-hard"><span class="hero-emoji">▶️</span><span><b>Start a set of ${Math.min(10, prog.total - prog.done || prog.total)}</b><small>${S.settings().drillTimer ? S.settings().timer + 's per question' : 'Untimed'} · keep going even if you miss</small></span></button>
+    <button class="btn primary big go-hard">${icon('play')}Start a set of ${Math.min(10, prog.total - prog.done || prog.total)}</button>
+    <p class="center muted small">${S.settings().drillTimer ? S.settings().timer + 's per question' : 'Untimed'} · keep going even if you miss</p>
   </section>`);
   app.querySelector('.go-hard').addEventListener('click', async () => {
     sfx.tap();
@@ -449,7 +461,7 @@ async function hard(key) {
     const p2 = S.hardProgress(f.key);
     resultsView(results, {
       title: '1% Practice', exitTo: `#/hard/${f.key}`,
-      extra: `<p class="center muted">Cycle progress: <b>${p2.done || p2.total}/${p2.total}</b>${p2.done === 0 ? ' 🎉 Cycle complete. The next set starts a fresh shuffle.' : ''}</p>`,
+      extra: `<p class="center muted">Cycle progress: <b>${p2.done || p2.total}/${p2.total}</b>${p2.done === 0 ? '. Cycle complete. The next set starts a fresh shuffle.' : ''}</p>`,
       again: () => hard(f.key),
     });
   });
@@ -479,11 +491,11 @@ function addView() {
   render(`<section class="add">${topbar('Add a question')}
     <div class="card">
       <div class="photo-pick">
-        <label><input type="file" accept="image/*" capture="environment" class="photo-in photo-cam" hidden><span class="photo-btn">📷 Take photo</span></label>
-        <label><input type="file" accept="image/*" class="photo-in photo-gallery" hidden><span class="photo-btn">🖼 Choose from gallery</span></label>
+        <label><input type="file" accept="image/*" capture="environment" class="photo-in photo-cam" hidden><span class="photo-btn">${icon('camera')}Take photo</span></label>
+        <label><input type="file" accept="image/*" class="photo-in photo-gallery" hidden><span class="photo-btn">${icon('image')}Choose from gallery</span></label>
       </div>
       <img class="preview hidden" alt="">
-      <p class="status muted small">${url ? 'The AI reads the photo and fills in the form below. Always check it before saving.' : 'Tip: add your Photo import URL in ⚙️ Settings so the AI can fill this in. You can also type it in yourself.'}</p>
+      <p class="status muted small">${url ? 'The AI reads the photo and fills in the form below. Always check it before saving.' : 'Tip: add your Photo import URL in Settings so the AI can fill this in. You can also type it in yourself.'}</p>
     </div>
     <form class="card form qform">
       <label class="stack"><span>Question</span><textarea name="q" rows="4" placeholder="Type or paste the question"></textarea></label>
@@ -492,19 +504,19 @@ function addView() {
       <label class="stack"><span>Other accepted answers (comma separated)</span><input name="alt" autocomplete="off" placeholder="e.g. 50, fifty"></label>
       <label class="stack"><span>Why? (explanation)</span><textarea name="x" rows="2"></textarea></label>
       <div class="two">
-        <label class="stack"><span>Pattern</span><select name="p">${PATTERNS.map((p) => opt(p.id, p.icon + ' ' + p.name, p.id === 'trick')).join('')}</select></label>
+        <label class="stack"><span>Pattern</span><select name="p">${PATTERNS.map((p) => opt(p.id, p.name, p.id === 'trick')).join('')}</select></label>
         <label class="stack"><span>Tier</span><select name="t">${TIERS.map((t) => opt(t, t + '%', t === 1)).join('')}</select></label>
       </div>
-      <label class="toggle"><span>📺 Seen on the show</span><input type="checkbox" name="real" checked></label>
+      <label class="toggle"><span>Seen on the show</span><input type="checkbox" name="real" checked></label>
       <div class="two real-fields">
         <label class="stack"><span>Country</span><select name="c">${['AU', 'UK', 'US'].map((c) => opt(c, c, c === 'AU')).join('')}</select></label>
         <label class="stack"><span>When</span><input name="w" placeholder="e.g. S4 2026"></label>
       </div>
-      <label class="toggle"><span>🖼 Keep the photo with the question</span><input type="checkbox" name="keep"></label>
+      <label class="toggle"><span>Keep the photo with the question</span><input type="checkbox" name="keep"></label>
       <button class="btn primary" type="submit">Save question</button>
     </form>
-    <div class="card"><h3>📸 Your questions (${mine.length})</h3>
-      ${mine.length ? `<ul class="mine">${mine.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)}${q.img ? ' · 🖼' : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p><p class="ans">Answer: <b>${esc(q.a[0])}</b></p></div><button class="icon-btn del" data-id="${q.id}" aria-label="Delete">🗑</button></li>`).join('')}</ul>` : '<p class="muted small">None yet. Imported questions go into every mode, including 1% Practice and the Show.</p>'}
+    <div class="card"><h3>Your questions <span class="count">${mine.length}</span></h3>
+      ${mine.length ? `<ul class="mine">${mine.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)}${q.img ? ' · with photo' : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p><p class="ans">Answer: <b>${esc(q.a[0])}</b></p></div><button class="icon-btn del" data-id="${q.id}" aria-label="Delete">${icon('trash')}</button></li>`).join('')}</ul>` : '<p class="muted small">None yet. Imported questions go into every mode, including 1% Practice and the Show.</p>'}
     </div>
   </section>`);
 
@@ -537,10 +549,10 @@ function addView() {
         form.x.placeholder = 'Add the explanation from the reveal';
       }
       form.keep.checked = r.needsImage;
-      status.innerHTML = `✅ Question read. <b>${r.answerShown ? 'The answer was read from the photo, so check it.' : '⚠️ No answer in the photo. Type in the real one from the reveal (the AI\'s guess is shown faintly).'}</b>${r.needsImage ? ' This one needs the picture, so the photo will be kept.' : ''}`;
+      status.innerHTML = `<b>Question read.</b> ${r.answerShown ? 'The answer was read from the photo, so check it.' : 'There\'s no answer in the photo. Type in the real one from the reveal (the AI\'s guess is shown faintly).'}${r.needsImage ? ' This one needs the picture, so the photo will be kept.' : ''}`;
       sfx.correct();
     } catch (err) {
-      status.textContent = '⚠️ ' + err.message + '. You can still fill it in yourself.';
+      status.textContent = err.message + '. You can still fill it in yourself.';
       form.keep.checked = true;
     }
   };
@@ -586,13 +598,14 @@ function endless(key) {
   const recipes = GENERATORS.filter((g) => g.tiers.some((t) => t <= lvl.max));
   render(`<section>${topbar('Endless')}
     <div class="card center">
-      <div class="huge">♾️</div>
+      <div class="hero-ic">${icon('infinity')}</div>
       <p class="lead">Brand-new questions every time, built from the recipes real 1% questions use.</p>
       <p class="muted small">The app works out every answer itself, so they're always right.</p>
       <div class="seg">${ENDLESS_LEVELS.map((x) => `<button class="${x.key === lvl.key ? 'on' : ''}" data-go="#/endless/${x.key}">${x.label}</button>`).join('')}</div>
     </div>
-    <button class="hero-btn go-endless"><span class="hero-emoji">▶️</span><span><b>Start a fresh set of 10</b><small>${recipes.length} recipes · keep going even if you miss</small></span></button>
-    <div class="card"><h3>Recipes in this mix</h3><ul class="recipes">${recipes.map((g) => `<li>${pat(g.p).icon} ${esc(g.name)} <small>${g.tiers.filter((t) => t <= lvl.max).map((t) => t + '%').join(' / ')}</small></li>`).join('')}</ul></div>
+    <button class="btn primary big go-endless">${icon('play')}Start a fresh set of 10</button>
+    <p class="center muted small">${recipes.length} recipes · keep going even if you miss</p>
+    <div class="card"><h3>Recipes in this mix</h3><ul class="recipes">${recipes.map((g) => `<li>${icon(g.p)}<span>${esc(g.name)}</span><small>${g.tiers.filter((t) => t <= lvl.max).map((t) => t + '%').join(' / ')}</small></li>`).join('')}</ul></div>
   </section>`);
   app.querySelector('.go-endless').addEventListener('click', async () => {
     sfx.tap();
@@ -606,16 +619,16 @@ function endless(key) {
 function learn() {
   render(`<section>${topbar('Pattern Guide')}
     <div class="card">
-      <h3>🧭 Game-day strategy</h3>
+      <h3>${icon('compass')}Game-day strategy</h3>
       ${GENERAL_STRATEGY.map((g) => `<details class="strat"><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p></details>`).join('')}
     </div>
     <div class="card hard-card">
-      <h3>💀 The hard end: 10% → 1%</h3>
+      <h3>${icon('sliver')}The hard end: 10% to 1%</h3>
       <p class="muted small">From analysing real AU, UK and US questions at the bottom of the ladder.</p>
       ${HARD_END.map((g) => `<details class="strat"><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p>${g.ex ? `<p class="ex">e.g. ${esc(g.ex)}</p>` : ''}</details>`).join('')}
     </div>
     <div class="pattern-list">
-      ${PATTERNS.map((p) => `<button class="plist" data-go="#/learn/${p.id}"><span class="tile-emoji">${p.icon}</span><div><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></div><span class="chev">›</span></button>`).join('')}
+      ${PATTERNS.map((p) => `<button class="plist" data-go="#/learn/${p.id}"><span class="tile-ic">${icon(p.id)}</span><div><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></div><span class="chev">${icon('chevron')}</span></button>`).join('')}
     </div></section>`);
 }
 
@@ -624,14 +637,14 @@ function learnDetail(pid) {
   if (!p) return learn();
   const s = S.patternStats(pid);
   render(`<section class="learn">${topbar(p.name, '#/learn')}
-    <div class="card"><div class="huge">${p.icon}</div><p class="lead">${esc(p.summary)}</p>
-      <p><b>🔎 How to spot it:</b> ${esc(p.spot)}</p>
+    <div class="card"><div class="hero-ic">${icon(p.id)}</div><p class="lead">${esc(p.summary)}</p>
+      <p class="spot">${icon('search')}<span><b>How to spot it.</b> ${esc(p.spot)}</span></p>
       <p class="muted small">You: ${s.answered ? `${pct(s.acc)} correct over ${s.answered} answers · working at about the ${s.skillTier}% level` : 'not attempted yet'}</p></div>
-    <div class="card"><h3>🛠 Techniques</h3><ol>${p.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>
-    <div class="card example"><h3>🧩 Worked example</h3><p class="q-mini">${esc(p.example.q)}</p>
+    <div class="card"><h3>Techniques</h3><ol>${p.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>
+    <div class="card example"><h3>${icon('puzzle')}Worked example</h3><p class="q-mini">${esc(p.example.q)}</p>
       <details><summary>Tap to reveal</summary><p><b>${esc(p.example.a)}</b>. ${esc(p.example.why)}</p></details></div>
-    <div class="card warn"><h3>⚠️ Common traps</h3><ul>${p.traps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
-    <button class="hero-btn small" data-go="#/drill/${p.id}"><span class="hero-emoji">🎯</span><span><b>Drill this pattern</b><small>10 adaptive questions</small></span></button>
+    <div class="card warn"><h3>${icon('alert')}Common traps</h3><ul>${p.traps.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+    <button class="btn primary big" data-go="#/drill/${p.id}">${icon('target')}Drill this pattern</button>
   </section>`);
 }
 
@@ -653,22 +666,22 @@ function stats() {
       <div class="stile"><b>${total}</b><small>answered</small></div>
       <div class="stile"><b>${total ? pct(correct / total) : '–'}</b><small>accuracy</small></div>
       <div class="stile"><b>${avg ? avg.toFixed(1) + 's' : '–'}</b><small>avg time</small></div>
-      <div class="stile"><b>🔥${S.currentStreak()}</b><small>streak (best ${st.daily.best})</small></div>
+      <div class="stile"><b>${S.currentStreak()}</b><small>streak · best ${st.daily.best}</small></div>
       <div class="stile"><b>${runs.length}</b><small>shows played</small></div>
       <div class="stile"><b>${bestRun ? bestRun.reached + '%' : '–'}</b><small>best show level</small></div>
     </div>
 
     <div class="card"><h3>Last 14 days</h3>
-      <div class="bars">${perDay.map((x) => `<div class="bar" title="${x.d}: ${x.n} Qs, ${pct(x.acc)}"><i style="height:${(x.n / maxN) * 100}%;--a:${x.acc ?? 0}"></i><small>${x.d.slice(8)}</small></div>`).join('')}</div>
-      <p class="muted small">Bar height = questions answered · colour = accuracy (pink → cyan)</p>
+      <div class="bars">${perDay.map((x) => `<div class="bar" title="${x.d}: ${x.n} answered${x.n ? ', ' + pct(x.acc) + ' correct' : ''}"><i style="height:${(x.n / maxN) * 100}%"></i><small>${x.d.slice(8)}</small></div>`).join('')}</div>
+      <p class="muted small">Questions answered per day. Tap or hover a bar for accuracy.</p>
     </div>
 
     <div class="card"><h3>By pattern</h3>
-      ${PATTERNS.map((p) => { const s = S.patternStats(p.id); return `<div class="prow"><span>${p.icon} ${esc(p.name)}</span><div class="meter"><i style="width:${(s.acc ?? 0) * 100}%"></i></div><b>${pct(s.acc)}</b></div><div class="psub">${s.answered} answered · level ≈ ${s.skillTier}%</div>`; }).join('')}
+      ${PATTERNS.map((p) => { const s = S.patternStats(p.id); return `<div class="prow"><span>${icon(p.id)}${esc(p.name)}</span><div class="meter"><i style="width:${(s.acc ?? 0) * 100}%"></i></div><b>${pct(s.acc)}</b></div><div class="psub">${s.answered} answered · level ≈ ${s.skillTier}%</div>`; }).join('')}
     </div>
 
-    <div class="card"><h3>🎬 Show history (official results)</h3>
-      ${runs.length ? `<ul class="history">${runs.slice(-10).reverse().map((r) => `<li><span>${r.won ? '🏆' : r.prize > 0 ? '💰' : '😬'} ${esc(r.how || `Reached ${r.reached}%`)}</span><b>${money(r.prize)}</b><small>${r.date}</small></li>`).join('')}</ul>` : '<p class="muted small">No shows played yet.</p>'}
+    <div class="card"><h3>Show history <span class="muted small">official results</span></h3>
+      ${runs.length ? `<ul class="history">${runs.slice(-10).reverse().map((r) => `<li class="${r.won ? 'won' : r.prize > 0 ? 'paid' : 'out'}"><span>${icon(r.won ? 'trophy' : r.prize > 0 ? 'coins' : 'cross')}${esc(r.how || `Reached ${r.reached}%`)}</span><b>${money(r.prize)}</b><small>${r.date}</small></li>`).join('')}</ul>` : '<p class="muted small">No shows played yet.</p>'}
     </div>
 
     <div class="card"><h3>By difficulty</h3>
@@ -682,22 +695,22 @@ function settingsView() {
   const s = S.settings();
   render(`<section>${topbar('Settings')}
     <div class="card form">
-      <label class="toggle"><span>🔊 Sound</span><input type="checkbox" data-k="sound" ${s.sound ? 'checked' : ''}></label>
-      <label class="toggle"><span>📳 Vibration</span><input type="checkbox" data-k="haptics" ${s.haptics ? 'checked' : ''}></label>
-      <label class="toggle"><span>⏱ Timer in drills and daily</span><input type="checkbox" data-k="drillTimer" ${s.drillTimer ? 'checked' : ''}></label>
-      <label class="field"><span>Seconds per question</span>
+      <label class="toggle"><span>${icon('sound')}Sound</span><input type="checkbox" data-k="sound" ${s.sound ? 'checked' : ''}></label>
+      <label class="toggle"><span>${icon('vibrate')}Vibration</span><input type="checkbox" data-k="haptics" ${s.haptics ? 'checked' : ''}></label>
+      <label class="toggle"><span>${icon('timer')}Timer in drills and daily</span><input type="checkbox" data-k="drillTimer" ${s.drillTimer ? 'checked' : ''}></label>
+      <label class="field"><span>${icon('clock')}Seconds per question</span>
         <select data-k="timer">${[20, 30, 45, 60].map((n) => `<option ${s.timer === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="field"><span>🎬 Show day</span><input type="date" data-k="showDate" value="${s.showDate}"></label>
-      <label class="field col-field"><span>📸 Photo import URL</span><input type="url" data-k="importUrl" value="${esc(s.importUrl)}" placeholder="https://opc-photo-import….workers.dev"></label>
+      <label class="field"><span>${icon('flag')}Show day</span><input type="date" data-k="showDate" value="${s.showDate}"></label>
+      <label class="field col-field"><span>${icon('camera')}Photo import URL</span><input type="url" data-k="importUrl" value="${esc(s.importUrl)}" placeholder="https://opc-photo-import….workers.dev"></label>
     </div>
     <div class="card form">
       <h3>Backup</h3>
       <p class="muted small">Progress is saved on this device only. Export a backup now and then.</p>
-      <div class="row"><button class="btn export">Export</button><label class="btn">Import<input type="file" accept="application/json" class="import" hidden></label></div>
+      <div class="row"><button class="btn export">${icon('download')}Export</button><label class="btn">${icon('upload')}Import<input type="file" accept="application/json" class="import" hidden></label></div>
       <p class="muted small">The backup includes every player.</p>
     </div>
     <div class="card form">
-      <h3>👤 ${esc(S.currentPlayer())}</h3>
+      <h3>${avatar(S.currentPlayer(), S.players().indexOf(S.currentPlayer()))}${esc(S.currentPlayer())}</h3>
       <button class="btn danger reset">Reset ${esc(S.currentPlayer())}'s progress</button>
       ${S.players().length > 1 ? `<button class="btn danger remove">Remove ${esc(S.currentPlayer())} from this device</button>` : ''}
     </div></section>`);
@@ -712,7 +725,7 @@ function settingsView() {
     a.href = URL.createObjectURL(blob); a.download = `1pct-trainer-backup-${S.todayStr()}.json`; a.click();
   });
   app.querySelector('.import').addEventListener('change', async (e) => {
-    try { S.importData(await e.target.files[0].text()); alert('Backup restored ✅'); route(); } catch (err) { alert('Import failed: ' + err.message); }
+    try { S.importData(await e.target.files[0].text()); alert('Backup restored.'); route(); } catch (err) { alert('Import failed: ' + err.message); }
   });
   const who = S.currentPlayer();
   app.querySelector('.reset').addEventListener('click', () => { if (confirm(`Delete ALL of ${who}'s progress? This cannot be undone.`)) { S.resetPlayer(who); route(); } });
@@ -728,22 +741,22 @@ function plan() {
   const rest = total - taper;
   const p1 = Math.round(rest * 0.3), p2 = Math.round(rest * 0.4), p3 = rest - p1 - p2;
   const phases = [
-    { n: '1. Foundations', d: p1, icon: '🧱', todo: ['Read one pattern in Learn each day', 'One pattern drill per day, rotating through all 9', 'Daily challenge'] },
-    { n: '2. Weak-spot grind', d: p2, icon: '🎯', todo: ['2× Smart Mix drills a day (it targets your misses)', 'Daily challenge, keep the streak', 'Play the Show 2–3× a week'] },
-    { n: '3. Show conditions', d: p3, icon: '🎬', todo: ['Play the Show daily, on the clock', 'Re-read the explanations for every miss', 'Practise strategy: when to pass, when to walk'] },
-    { n: '4. Taper', d: taper, icon: '🧘', todo: ['Light daily challenge only', 'Re-read Game-day strategy', 'Sleep well. Calm brains read questions properly'] },
+    { n: 'Foundations', d: p1, todo: ['Read one pattern in Learn each day', 'One pattern drill per day, rotating through all 9', 'Daily challenge'] },
+    { n: 'Weak-spot grind', d: p2, todo: ['2× Smart Mix drills a day (it targets your misses)', 'Daily challenge, keep the streak', 'Play the Show 2–3× a week'] },
+    { n: 'Show conditions', d: p3, todo: ['Play the Show daily, on the clock', 'Re-read the explanations for every miss', 'Practise strategy: when to pass, when to walk'] },
+    { n: 'Taper', d: taper, todo: ['Light daily challenge only', 'Re-read Game-day strategy', 'Sleep well. Calm brains read questions properly'] },
   ];
   let cursor = 0;
   render(`<section>${topbar('Training Plan')}
     <div class="card center"><div class="big">${S.daysBetween(today, showDate)}</div><div class="label">days until ${new Date(showDate + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-    <p class="muted small">Change the date in ⚙️ Settings.</p></div>
-    ${phases.map((ph) => {
+    <p class="muted small">Change the date in Settings.</p></div>
+    <ol class="timeline">${phases.map((ph, n) => {
       const from = cursor; cursor += ph.d;
       const current = from === 0 && ph.d > 0; // plan always starts today, so the first non-empty phase is "now"
-      return `<div class="card phase ${current ? 'current' : ''}"><h3>${ph.icon} ${ph.n}${current ? ' <span class="chip">NOW</span>' : ''}</h3>
+      return `<li class="card phase ${current ? 'current' : ''}"><span class="step">${n + 1}</span><h3>${ph.n}${current ? ' <span class="chip">Now</span>' : ''}</h3>
         <p class="muted small">${ph.d > 0 ? `${addDays(from)} – ${addDays(cursor - 1)} · ${ph.d} day${ph.d > 1 ? 's' : ''}` : 'skipped (not enough time)'}</p>
-        <ul>${ph.todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
-    }).join('')}
+        <ul>${ph.todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></li>`;
+    }).join('')}</ol>
   </section>`);
 }
 
