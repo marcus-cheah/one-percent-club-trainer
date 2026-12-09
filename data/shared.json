@@ -1,4 +1,22 @@
 {
  "v": 1,
- "questions": []
+ "questions": [
+  {
+   "id": "my-mxfro723",
+   "p": "seq",
+   "t": 1,
+   "q": "What three-digit number comes next in this sequence?\n1, 8, 11, 69, 88, 96, 101",
+   "a": [
+    "111"
+   ],
+   "x": "Each number can be flipped/rotated 180 degrees Abe still be the same number.",
+   "by": "Marcus",
+   "added": "2026-12-09",
+   "src": {
+    "c": "AU",
+    "w": "S4 2026",
+    "u": ""
+   }
+  }
+ ]
 }
