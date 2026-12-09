@@ -6,6 +6,9 @@ A mobile web app (installable as a PWA) for training for **The 1% Club** (Austra
 
 - **Play the Show**: 15 questions from 90% down to 1%, with a 30s timer, AU rules (a $1,000 stake, one pass from 50%, a walk-away offer at 30%, and the $10k-share-or-pot choice at 1%), and simulated players and prize pot.
 - **Daily Challenge**: 10 adaptive questions per day, with a streak counter.
+- **1% Practice**: works through every 1%, ≤5% or ≤10% question, or only the real 📺 questions, with no repeats until you've seen them all.
+- **Players**: separate progress per player (Marcus and Eunice to start; add more on the player screen).
+- **Practice after elimination**: in the show, your official result is saved when you're out, but you can keep playing the rest of the ladder.
 - **Pattern Drills**: 9 logic patterns. Smart Mix targets your weak patterns and repeats questions you missed (spaced repetition).
 - **Learn**: a guide to each pattern with techniques, worked examples and common traps, plus game-day strategy.
 - **Stats**: accuracy by pattern and by difficulty tier, plus a 14-day trend.
@@ -55,5 +58,6 @@ Typed answers are compared case- and punctuation-insensitively. List alternative
 ## Roadmap
 
 - [ ] Photo import: snap a real question, and Claude vision extracts the question, answer and pattern (via a Cloudflare Worker proxy)
-- [ ] "Seen on the show" set, built from research into real AU and UK questions, with sources
-- [ ] More questions at the 5% and 1% tiers
+- [x] "Seen on the show" set: 35 real AU, UK and US questions, reworded, answer-checked and linked to sources
+- [x] More 5% and 1% questions, plus a "hard end" playbook in Learn
+- [ ] Picture-based real questions (most AU ones need the on-screen image)

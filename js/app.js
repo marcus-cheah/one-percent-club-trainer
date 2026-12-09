@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { sfx, buzz, confetti } from './fx.js';
-import { GENERAL_STRATEGY } from './patterns.js';
+import { GENERAL_STRATEGY, HARD_END } from './patterns.js';
 
 const { PATTERNS, QUESTIONS, TIERS } = S;
 const app = document.getElementById('app');
@@ -132,6 +132,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         <div class="q-meta">
           <div class="tier-badge"><span>${q.t}%</span></div>
           <div class="chip">${p.icon} ${esc(p.name)}</div>
+          ${q.src ? `<div class="chip tv">📺 ${esc(q.src.c)}</div>` : ''}
         </div>
         ${timed ? `<div class="timer"><div class="timer-fill"></div><span class="timer-num">${limit}</span></div>` : ''}
         <div class="q-text">${esc(q.q)}</div>
@@ -190,6 +191,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         <div class="verdict ${ok ? 'ok' : 'bad'}">${ok ? '✅ Correct!' : given === null ? '⏰ Time\'s up!' : '❌ Not quite'}</div>
         ${!ok ? `<div class="answer-line">Answer: <b>${esc(q.a[0])}</b></div>` : ''}
         <p class="explain">💡 ${esc(q.x)}</p>
+        ${q.src ? `<p class="src">📺 Seen on The 1% Club ${esc(q.src.c)} · ${esc(q.src.w)} · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a></p>` : ''}
         <details class="pattern-tip"><summary>${p.icon} How to spot <b>${esc(p.name)}</b></summary>
           <p>${esc(p.spot)}</p><ul>${p.tips.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         </details>
@@ -426,7 +428,7 @@ async function hard(key) {
     <div class="card center">
       <div class="huge">💀</div>
       <p class="lead">Only the hardest questions. Every one comes up before any repeats.</p>
-      <div class="seg">${S.HARD_FILTERS.map((x) => `<button class="${x.key === f.key ? 'on' : ''}" data-go="#/hard/${x.key}">${x.label}<small>${S.hardPool(x.max).length} Qs</small></button>`).join('')}</div>
+      <div class="seg">${S.HARD_FILTERS.map((x) => `<button class="${x.key === f.key ? 'on' : ''}" data-go="#/hard/${x.key}">${x.label}<small>${S.hardPool(x).length} Qs</small></button>`).join('')}</div>
       <p class="muted small">This cycle: <b>${prog.done}/${prog.total}</b> seen${prog.done === 0 ? ' (a new shuffle)' : ''}</p>
     </div>
     <button class="hero-btn hard-btn go-hard"><span class="hero-emoji">▶️</span><span><b>Start a set of ${Math.min(10, prog.total - prog.done || prog.total)}</b><small>${S.settings().drillTimer ? S.settings().timer + 's per question' : 'Untimed'} · keep going even if you miss</small></span></button>
@@ -450,6 +452,11 @@ function learn() {
     <div class="card">
       <h3>🧭 Game-day strategy</h3>
       ${GENERAL_STRATEGY.map((g) => `<details class="strat"><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p></details>`).join('')}
+    </div>
+    <div class="card hard-card">
+      <h3>💀 The hard end: 10% → 1%</h3>
+      <p class="muted small">From analysing real AU, UK and US questions at the bottom of the ladder.</p>
+      ${HARD_END.map((g) => `<details class="strat"><summary>${esc(g.t)}</summary><p>${esc(g.d)}</p>${g.ex ? `<p class="ex">e.g. ${esc(g.ex)}</p>` : ''}</details>`).join('')}
     </div>
     <div class="pattern-list">
       ${PATTERNS.map((p) => `<button class="plist" data-go="#/learn/${p.id}"><span class="tile-emoji">${p.icon}</span><div><b>${esc(p.name)}</b><small>${esc(p.summary)}</small></div><span class="chev">›</span></button>`).join('')}

@@ -9,6 +9,18 @@ const Q = (id, p, t, q, a, x, opts) => ({
   id, p, t, q, a: Array.isArray(a) ? a : [a], x, ...(opts ? { opts } : {}),
 });
 
+
+// Real questions seen on the show, reworded from news/fan write-ups and answer-checked.
+// src: { c: country, w: when, u: source URL }
+const R = (id, p, t, q, a, x, src, opts) => ({ ...Q(id, p, t, q, a, x, opts), src });
+const LB = 'https://www.ladbible.com/entertainment/tv/';
+const Y_UK4 = 'https://www.yahoo.com/entertainment/1-club-questions-answers-uk-144833708.html';
+const Y_UK3 = 'https://www.yahoo.com/entertainment/1-club-questions-answers-uk-083757014.html';
+const Y_AU3 = 'https://www.yahoo.com/entertainment/1-club-questions-answers-australia-065849278.html';
+const Y_AU3b = 'https://www.yahoo.com/entertainment/1-club-questions-answers-aus-062603692.html';
+const TVG = 'https://www.tvguide.co.uk/articles/the-1-club-hardest-questions/';
+const BOB = 'https://bobbymgsk.wordpress.com/category/the-1-club/';
+
 export const QUESTIONS = [
   // ───────────── SEQUENCES ─────────────
   Q('seq01', 'seq', 90, 'What comes next?\n2, 4, 6, 8, ?', '10', 'Simple +2 each time.'),
@@ -190,6 +202,67 @@ export const QUESTIONS = [
   Q('trk18', 'trick', 15, 'In a race, you overtake the person in last place. What place are you in now?', 'It\'s impossible', 'Nobody is behind the last person, so you can\'t overtake them.', ['Last', 'Second last', 'First', 'It\'s impossible']),
   Q('trk19', 'trick', 10, 'How many times can you subtract 5 from 25?', 'Once', 'After the first time, you\'re subtracting from 20, not 25.', ['5', '4', 'Once', 'Infinitely']),
   Q('trk20', 'trick', 5, 'How many letters are there in "the alphabet"?', '11', 'Count the letters in the phrase "the alphabet": T-H-E A-L-P-H-A-B-E-T = 11. Read exactly what\'s asked!'),
+
+  // ───────────── 📺 SEEN ON THE SHOW (real questions) ─────────────
+  R('real01', 'seq', 1, 'What comes next?\n1\n11\n21\n1211\n111221\n312211\n?', '13112221', 'Look-and-say: read the row above aloud. 312211 = one 3, one 1, two 2s, two 1s → 13 11 22 21. All nine AU finalists got this wrong.', { c: 'AU', w: '2023', u: 'https://www.ladbible.com/entertainment/one-percent-club-hard-answer-finalists-wrong-834980-20230611' }),
+  R('real02', 'codes', 1, 'If January = 717, March = 5315 and June = 4624, what does August equal?', '6848', 'Letters in the month name, then the month number, then the two multiplied: AUGUST has 6 letters, it\'s month 8, and 6 × 8 = 48 → 6848. A contestant won A$100k on this.', { c: 'AU', w: 'Dec 2023', u: LB + 'one-percent-club-australia-hard-question-404257-20231222' }),
+  R('real03', 'letters', 1, 'Brittany\'s singing teacher has her sing this vowel sequence, in order, each day:\nOA, UEA, EEA, UA, IA, AUA, ?\nWhat comes next?', 'UA', 'The vowels of each DAY: mOndAy, tUEsdAy, wEdnEsdAy, thUrsdAy, frIdAy, sAtUrdAy, sUndAy → UA. The clue was "each day" in the story.', { c: 'AU', w: '2024', u: 'https://puzzleaday.wordpress.com/2024/08/14/a-question-from-the-1-club-australia/' }),
+  R('real04', 'maths', 5, 'Astrid is 32. She meets Ed, who says he is the same age as her plus half his own age. How old is Ed?', '64', 'Ed = 32 + Ed ÷ 2, so half of Ed is 32 → Ed is 64. The trap answer is 48 (32 + 16).', { c: 'AU', w: 'S3 2025', u: Y_AU3 }),
+  R('real05', 'trick', 10, 'An empty recycling bin is 2 m long, 1 m wide and 1 m high. Plywood sheets measure 2 m × 1 m × 5 cm. How many sheets can you put in before the bin is no longer empty?', ['1', 'one'], 'After the first sheet, it isn\'t empty any more! All the measurements are a distraction.', { c: 'AU', w: 'S3 2025', u: Y_AU3b }),
+  R('real06', 'maths', 15, 'Frodo can\'t remember his hotel room number, but knows it had at least one 9 in it. The rooms are numbered 1 to 100. How many rooms could be his?', '19', '9, 19, 29 … 89 (9 rooms) plus 90–99 (10 rooms) = 19. 99 only counts once. (Compare: counting the DIGIT 9 gives 20.)', { c: 'AU', w: '2024', u: LB + '1-percent-club-australia-frodo-question-171540-20241108' }),
+  R('real07', 'words', 1, 'BANDLEADER, NICKELODEON and SILVERBACK share something. Why could VOTING join them?', 'Each hides a metal', 'bandLEADer, NICKELodeon, SILVERback, voTINg.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }, ['Each hides a metal', 'Each hides an animal', 'Each has two vowels in a row', 'Each contains a body part']),
+  R('real08', 'words', 1, 'SPRAINED ANKLE + "YOU ARE STUPID!"\nWhat phrase does this represent?', 'Adding insult to injury', 'An insult added to an injury.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }, ['Adding insult to injury', 'Kick them when they\'re down', 'Break a leg', 'Rub salt in the wound']),
+  R('real09', 'codes', 1, 'Each digit stands for the first letter of its own name (e.g. 8 = E for Eight).\n\nWH89 I GR1W UP I WA92 21 B8 A 5L1RI72\n\nWhat is the last word?', 'florist', '8 = E, 9 = N, 1 = O, 2 = T, 5 = F, 7 = S: "When I grow up I want to be a FLORIST".', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real10', 'letters', 1, 'What is the lowest number that is exactly ten times the number of letters in its own name?', ['50', 'fifty'], 'FIFTY has 5 letters, and 5 × 10 = 50. TEN (3), TWENTY (6), THIRTY (6) and FORTY (5) all fail.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real11', 'time', 1, 'Yolande takes one tablet on each day of the week whose name has exactly three vowels. She starts a 10-tablet pack on Sunday 2 March. On what date does she start a new pack?', ['26 march', 'march 26', '26th march', '26', '263', '26/3'], 'TUESDAY, WEDNESDAY and SATURDAY have 3 vowels. Tablets: 4, 5, 8, 11, 12, 15, 18, 19, 22 and 25 March (the 10th). The new pack starts on the 26th.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real12', 'words', 1, 'TE times T = MESSAGE\nTO times IN = POISON\nE times ?? = LEAVE\n\nWhich two letters replace the ??', 'IT', '"Times" is an X: TEXT, TOXIN, EXIT. This was a £100k final.', { c: 'UK', w: 'S4 2025', u: LB + '1-percent-club-100k-jackpot-question-fail-057072-20250406' }),
+  R('real13', 'words', 1, 'My SON TED ate raw FOOD and got SICK, so he went to BED with me by his SIDE.\n\nWhich word can go in front of every word in capitals?', 'sea', 'SEAson, SEAted, SEAfood, SEAsick, SEAbed, SEAside.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real14', 'words', 1, 'Which common word can go in front of SING, BAG and RING to make three new words?', 'tea', 'TEAsing, TEAbag, TEAring.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real15', 'trick', 1, 'If you double the number of times the word \'triple\' appears, how many t\'s would there be in this question?', '9', 'Count the t\'s in the question as written: the, times, the, triple, t\'s, there, this, question = 8. Doubling "triple" adds one more t → 9.', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real16', 'maths', 1, 'In a room of 100 people, 99% are left-handed. How many left-handed people must leave so that 98% of the room is left-handed?', '50', 'With 50 left, 49 are left-handed = 98%. The instinctive answer of 1 is wrong (98 out of 99 is 98.99%).', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real17', 'maths', 1, 'How many different totals can you get by rolling three standard six-sided dice?', '16', 'The lowest total is 3 and the highest is 18, and every total in between is possible: 18 − 3 + 1 = 16.', { c: 'UK', w: '2026', u: LB + 'the-1-percent-club-player-liz-dream-question-168300-20260208' }),
+  R('real18', 'letters', 1, '1 + 2 = ONE\n2 + 2 = FOUR\n3 + 2 = THREE\n3 + 3 = ELEVEN\n4 + 3 = ?\n\nWhat is the lowest number that fits?', ['15', 'fifteen'], 'Consonants + vowels in the number\'s name: ONE = 1 consonant + 2 vowels. FIFTEEN = 4 consonants (F, F, T, N) + 3 vowels. A £100k final question.', { c: 'UK', w: '2026', u: LB + 'the-1-percent-club-player-liz-dream-question-168300-20260208' }),
+  R('real19', 'letters', 5, 'In a card game, the 8 of diamonds, 6 of spades and 6 of hearts are shown. What number goes with clubs?', '5', 'Each number is the letter count of the suit: DIAMONDS 8, SPADES 6, HEARTS 6, CLUBS 5.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real20', 'logic', 5, 'You lay out a 52-card deck in alphabetical order of the cards\' names. The Ace of Clubs goes down first. Which card goes down last?', ['two of spades', '2 of spades'], 'Alphabetically, TWO is the last rank name and SPADES the last suit.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real21', 'codes', 5, 'Fill in the blank:\nW8ED   T1D   OF10   NE_RK', ['2', 'two'], 'The digits are read as words: WEIGHTED, TONED, OFTEN, NETWORK (NE-TWO-RK).', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real22', 'letters', 5, 'What letter replaces the question mark?\nSG   SR   AN   W?', 'R', 'The first and last letters of the seasons: SprinG, SummeR, AutumN, WinteR.', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real23', 'time', 5, 'What comes next?\nJF3128   MA3130   MJ3130   ?', 'JA3131', 'Pairs of months with their day counts: Jan/Feb 31/28, Mar/Apr 31/30, May/Jun 31/30, Jul/Aug 31/31.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real24', 'words', 10, 'Change the FIRST letter of CAT, the MIDDLE letter of BOATS and the LAST letter of SCARE. What do the three new words have in common?', 'They are all clothing', 'HAT, BOOTS, SCARF.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }, ['They are all animals', 'They are all clothing', 'They are all colours', 'They all rhyme']),
+  R('real25', 'maths', 10, 'The first ten odd numbers (1, 3, 5 …) add up to 100. What do the first ten even numbers (2, 4, 6 …) add up to?', '110', 'Each even number is 1 more than its odd partner, so 100 + 10 = 110.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real26', 'codes', 10, 'Which job do these dates spell out?\n1st February, 2nd March, 3rd April, 1st May, 4th June, 9th September', 'farmer', 'The day picks that letter of the month: February → F, mArch → A, apRil → R, May → M, junE → E, septembeR → R.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real27', 'logic', 10, 'My favourite cinema seat is three rows from the back and twelve rows from the front. How many rows does the cinema have?', '14', '3 + 12 − 1 = 14. My row is counted in both numbers.', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real28', 'letters', 10, 'These numbers all have the same number of vowels as consonants:\nFOUR, FIVE, NINE, ELEVEN, FOURTEEN, ?\nWhat comes next?', ['eighteen', '18'], 'EIGHTEEN has 4 vowels (E, I, E, E) and 4 consonants (G, H, T, N). Fifteen to seventeen don\'t balance.', { c: 'UK', w: 'S3 2024', u: Y_UK3 }),
+  R('real29', 'letters', 10, 'What comes next?\nONE, THREE, FIVE, NINE, TWELVE, TWENTY-ONE, ?', ['twenty-three', 'twentythree', '23'], 'Numbers whose names end in E. After TWENTY-ONE, the next is TWENTY-THREE.', { c: 'UK', w: 'S4 2025', u: Y_UK4 }),
+  R('real30', 'words', 5, 'Which two countries should swap places so their initials spell a word?\nChina, Oman, Russia, Thailand, Ethiopia, Croatia, Rwanda', 'Thailand and Rwanda', 'C-O-R-T-E-C-R becomes C-O-R-R-E-C-T. CORRECT!', { c: 'UK', w: '2024–25', u: TVG }, ['China and Croatia', 'Thailand and Rwanda', 'Oman and Ethiopia', 'Russia and Rwanda']),
+  R('real31', 'logic', 10, 'You walk 5 km north, 7 km east, 13 km south, 13 km west, 8 km north and 6 km east. How far are you from where you started?', ['0', 'zero', '0km'], 'North/south: 5 − 13 + 8 = 0. East/west: 7 − 13 + 6 = 0. You\'re back at the start.', { c: 'UK', w: '2024–25', u: TVG }),
+  R('real32', 'maths', 1, 'Without using any zeros, what is the lowest 4-digit number whose digits add up to 18?', '1179', 'Keep the left-hand digits as small as possible: 1, then 1, leaving 16 for the last two digits = 7 and 9.', { c: 'US', w: '2026', u: BOB }),
+  R('real33', 'words', 1, 'Change one letter in each word to make an animal: CULTURE, HURTLE, WHILE, TIMER, PEAR. The letters you changed out spell another animal. What is it?', 'chimp', 'Vulture (C), turtle (H), whale (I), tiger (M), bear (P) → CHIMP.', { c: 'US', w: '2026', u: BOB }),
+  R('real34', 'logic', 1, 'A safe code uses three different digits. Each digit\'s name has five letters, and the digits are in alphabetical order. What is the code?', '873', 'The five-letter digits are EIGHT, SEVEN and THREE, which in alphabetical order gives 8-7-3.', { c: 'US', w: '2026', u: BOB }),
+  R('real35', 'words', 10, 'Cross out every letter that appears more than once across these words: BUG, LAP, BOW, WAR, YUP. What word do the remaining letters spell?', 'glory', 'B, U, P, A and W all repeat. That leaves G, L, O, R, Y.', { c: 'US', w: '2026', u: BOB }),
+
+  // ───────────── HARD ORIGINALS (patterns from the research) ─────────────
+  Q('hrd01', 'letters', 1, 'Which is the only number whose name, written in English, has its letters in alphabetical order?', ['40', 'forty'], 'F-O-R-T-Y: f < o < r < t < y.'),
+  Q('hrd02', 'trick', 1, 'Not counting Y, how many vowels are in this question?', '16', 'nOt(1) cOUntIng(3) Y(0) hOw(1) mAny(1) vOwEls(2) ArE(2) In(1) thIs(1) qUEstIOn(4) = 16. Self-referential questions count EVERY word, including the instructions.'),
+  Q('hrd03', 'letters', 5, 'If APRIL = 54 and MAY = 35, what does JUNE equal?', '46', 'Letters in the name, then the month number: JUNE has 4 letters and is month 6.'),
+  Q('hrd04', 'codes', 5, 'Each digit stands for the first letter of its own name (1 = O for One).\n\n7T1P 1N 8VERY R8D LIGHT\n\nWhat is the third word?', 'every', '7 = S, 1 = O, 8 = E: "STOP ON EVERY RED LIGHT".'),
+  Q('hrd05', 'words', 5, 'How many number words (one, two, three…) are hidden in this sentence?\n\nOFTEN, NONE OF THE FREIGHT WAS GONE', '4', 'ofTEN, nONE, frEIGHT, gONE = 4.'),
+  Q('hrd06', 'codes', 5, 'Which word do these dates spell?\n1st April, 3rd December, 3rd October, 1st October, 3rd April', 'actor', 'Take the day\'s letter of each month: April → A, deCember → C, ocTober → T, October → O, apRil → R.'),
+  Q('hrd07', 'letters', 10, 'If you write every number from 1 to 99 in words, how many of them contain the letter A?', ['0', 'none', 'zero'], 'None! A first appears in "one thousand" (or in "hundred AND" if you say the "and").'),
+  Q('hrd08', 'letters', 10, 'Write the numbers one to ten in words and sort them alphabetically. Which comes last?', ['two', '2'], 'eight, five, four, nine, one, seven, six, ten, three, TWO.'),
+  Q('hrd09', 'letters', 10, 'Write the numbers one to twenty in words. Which comes first alphabetically?', ['eight', '8'], 'EIGHT comes before EIGHTEEN and ELEVEN.'),
+  Q('hrd10', 'maths', 5, 'Sophie says she is 30 plus a third of her own age. How old is she?', '45', 'Age = 30 + age ÷ 3, so two-thirds of her age is 30. Her age is 45.'),
+  Q('hrd11', 'maths', 10, 'I am twice as old as I was 20 years ago. How old am I?', '40', 'Age = 2 × (age − 20) → age = 40. (Twenty years ago I was 20.)'),
+  Q('hrd12', 'maths', 10, 'How many times do you write the digit 1 when writing the numbers from 1 to 20?', '12', '1, 10, 11 (twice), 12–19 (8 times) = 12.'),
+  Q('hrd13', 'maths', 5, 'What is the lowest 3-digit number whose digits add up to 20?', '299', 'A first digit of 1 needs 19 from the last two digits (9 + 9 = 18 max), so start with 2: 2 + 9 + 9.'),
+  Q('hrd14', 'words', 10, 'Which three-letter word can go in front of PET, TOON, PENTER and ROT?', 'car', 'CARpet, CARtoon, CARpenter, CARrot.'),
+  Q('hrd15', 'letters', 5, 'How many letters of the alphabet are between the letter after K and the letter before T?', '6', 'The letter after K is L and the letter before T is S. Between them: M, N, O, P, Q, R = 6.'),
+  Q('hrd16', 'words', 10, 'What links SCATTER, SPIGOT, CROWD and BRATTY?', 'Each hides an animal', 'sCATter, sPIGot, CROWd, bRATty.', ['Each hides an animal', 'Each has a double letter', 'Each hides a colour', 'Each starts with a consonant pair']),
+  Q('hrd17', 'time', 15, 'Liam only eats oysters in months whose names contain the letter R. How many months of the year can he eat them?', '8', 'January to April and September to December have an R. May, June, July and August don\'t.'),
+  Q('hrd18', 'time', 15, 'Jess trains on every day of the week whose name contains the letter R. How many days a week does she train?', '3', 'ThuRsday, FRiday, SatuRday.'),
+  Q('hrd19', 'maths', 20, 'What is the fewest Australian coins you need to make exactly 95c?', '4', '50c + 20c + 20c + 5c. (Australia has no 1c, 2c or 25c coins.)'),
+  Q('hrd20', 'letters', 20, 'Here are the abbreviations of the Australian states and territories:\nNSW, VIC, QLD, WA, SA, TAS, NT, ACT\nHow many contain the letter A?', '4', 'WA, SA, TAS, ACT.'),
+  Q('hrd21', 'letters', 30, 'Which Australian capital city has the most letters in its name?', 'Melbourne', 'MELBOURNE has 9. Brisbane, Adelaide and Canberra have 8.', ['Brisbane', 'Melbourne', 'Adelaide', 'Canberra']),
+  Q('hrd22', 'logic', 20, 'What is the smallest number of people you need to guarantee that two of them were born in the same month?', '13', '12 people could all have different months. The 13th must share one.'),
 ];
 
 export const TIERS = [90, 80, 70, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 1];

@@ -134,3 +134,16 @@ export const GENERAL_STRATEGY = [
   { t: 'Use the time', d: 'You get 30 seconds. Lock in after about 20 seconds unless you\'re certain, and spend the rest double-checking.' },
   { t: 'Pass wisely', d: 'In the AU show you get ONE pass from the 50% question. Save it for a question type you\'re weak at, but using it costs you your $1,000 stake.' },
 ];
+
+// Distilled from research into real 10% / 5% / 1% questions (AU, UK, US).
+export const HARD_END = [
+  { t: 'Spell the numbers out', d: 'The most common 1% trick. The rule is a property of number WORDS: letter counts, vowels vs consonants, names ending in E, alphabetical order. If digits look random, write them as words.', ex: '1+2 = ONE, 2+2 = FOUR … 4+3 = FIFTEEN (consonants + vowels)' },
+  { t: 'The question is the puzzle', d: 'Self-referential questions ask you to count something in the question itself (t\'s, vowels, dots). Count EVERY word, including instructions and the word "question".', ex: '"How many t\'s are in this question?"' },
+  { t: 'The story hides the clue', d: 'Australian hard questions love a short story. One throwaway phrase ("each day", "at least one nine", "in order") gives the rule. Re-read the story before the puzzle.', ex: 'Vowel sequence sung "each day" = the vowels of Monday, Tuesday…' },
+  { t: 'Hidden words and shared prefixes', d: 'Look INSIDE words (voTINg hides a metal) and in FRONT of them (SEA + son/ted/food). Try short words: SEA, TEA, CAR, PAN, SUN.', ex: 'BANDLEADER, NICKELODEON, SILVERBACK, VOTING → metals' },
+  { t: 'Digits as letters', d: 'A digit can stand for the first letter of its name (8 = E), or be read as a sound inside a word (W8ED = weighted, NE2RK = network).', ex: 'WH89 I GR1W UP → WHEN I GROW UP' },
+  { t: 'Calendar codes', d: 'Month and day names turn into codes: letter counts, month numbers, initials (JFMAMJ…), first and last letters (SG SR AN W = seasons), or the Nth letter of a month.', ex: 'JANUARY = 717 (7 letters, month 1, 7 × 1)' },
+  { t: 'Distrust the instant maths answer', d: 'At the hard end there\'s always an intuitive wrong answer: 1 instead of 50 (left-handers), 48 instead of 64 (half my age), 100 instead of 110 (even numbers), 10 instead of 19 (rooms with a 9). Write the equation and substitute it back.', ex: 'Ed = 32 + half of Ed → Ed = 64' },
+  { t: 'Counted twice?', d: 'Positions from both ends, fenceposts, ranges: ask whether one item is being counted twice or the endpoints are included.', ex: '3rd from back + 12th from front = 14 rows, not 15' },
+  { t: 'Lowest / smallest is part of the trap', d: 'When a question says "lowest number that…", several answers may fit. Check smaller candidates before you lock in.', ex: 'Lowest number = 10 × letters in its name → FIFTY (SEVENTY also works)' },
+];

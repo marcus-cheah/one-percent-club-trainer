@@ -184,11 +184,12 @@ export function pickAdaptive(n, { patterns = null, rand = Math.random } = {}) {
 
 // ── Hard practice: cycle through every question at or below a tier, no repeats until all seen ──
 export const HARD_FILTERS = [
-  { key: '1', label: '1% only', max: 1 },
-  { key: '5', label: '5% & 1%', max: 5 },
-  { key: '10', label: '10% & below', max: 10 },
+  { key: '1', label: '1% only', test: (q) => q.t <= 1 },
+  { key: '5', label: '5% & 1%', test: (q) => q.t <= 5 },
+  { key: '10', label: '10% & below', test: (q) => q.t <= 10 },
+  { key: 'real', label: '📺 Seen on TV', test: (q) => !!q.src },
 ];
-export function hardPool(max) { return QUESTIONS.filter((q) => q.t <= max); }
+export function hardPool(f) { return QUESTIONS.filter(f.test); }
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -196,14 +197,14 @@ function shuffle(arr) {
 }
 export function hardProgress(key) {
   const f = HARD_FILTERS.find((x) => x.key === key);
-  const total = hardPool(f.max).length;
-  const valid = new Set(hardPool(f.max).map((q) => q.id));
+  const total = hardPool(f).length;
+  const valid = new Set(hardPool(f).map((q) => q.id));
   const left = (P().hard[key] || []).filter((id) => valid.has(id)).length;
   return { total, done: left ? total - left : 0 };
 }
 export function nextHardBatch(key, n = 10) {
   const f = HARD_FILTERS.find((x) => x.key === key);
-  const pool = hardPool(f.max);
+  const pool = hardPool(f);
   const valid = new Set(pool.map((q) => q.id));
   let queue = (P().hard[key] || []).filter((id) => valid.has(id));
   if (!queue.length) queue = shuffle(pool.map((q) => q.id)); // new cycle
