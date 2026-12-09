@@ -423,3 +423,18 @@ h3 .avatar { width: 28px; height: 28px; font-size: .7rem; }
   transform: rotate(-45deg); transition: transform .2s var(--ease);
 }
 .strat[open] summary::before, .example[open] summary::before { transform: rotate(45deg); }
+
+/* Host read-out phase: question visible, controls locked, clock not yet running */
+.read-bar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -12px 0 18px; padding-bottom: 8px; }
+.read-label { display: inline-flex; align-items: center; gap: 8px; font-size: .78rem; font-weight: 600; letter-spacing: .04em; color: var(--text-2); }
+.read-label .i { width: 16px; height: 16px; color: var(--gold); animation: speak 1.2s ease-in-out infinite; }
+.skip-read { font-size: .78rem; font-weight: 600; color: var(--text-2); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-2); }
+.skip-read:hover { color: var(--text); border-color: var(--text-2); }
+.read-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .06); border-radius: 2px; overflow: hidden; }
+.read-track i { display: block; height: 100%; width: 0; background: var(--gold); animation: readfill linear forwards; }
+@keyframes readfill { to { width: 100%; } }
+@keyframes speak { 50% { opacity: .35; } }
+.quiz.reading .timer-fill { background: var(--text-2); opacity: .35; }
+.quiz.reading .timer-num { color: var(--muted); }
+.quiz.reading .opt, .quiz.reading .type-form, .quiz.reading .pass-btn { opacity: .55; cursor: default; }
+.quiz.reading .opt:disabled { opacity: .55; }

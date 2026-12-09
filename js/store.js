@@ -20,7 +20,7 @@ const newPlayer = () => ({
 // Settings are per device (sound, timer, show date); progress is per player.
 const defaultState = () => ({
   v: 2,
-  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, importUrl: DEFAULT_IMPORT_URL },
+  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, readOut: true, importUrl: DEFAULT_IMPORT_URL },
   players: Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, newPlayer()])),
   order: [...DEFAULT_PLAYERS],
   current: null,

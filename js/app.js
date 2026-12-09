@@ -131,13 +131,27 @@ function home() {
 
 // ───────────── Generic question runner ─────────────
 // Resolves { ok, given, ms, passed } after the user dismisses feedback.
+// Host read-out: on the show the host reads the question (and options) aloud before the
+// 30s clock starts. Proxy: ~2.4 spoken words/sec (deliberate TV delivery), counting every
+// number as a word, plus an intro line ("Here's the 40% question"), a beat per option, and
+// extra for picture questions. Clamped to 4-18s.
+const HOST = { wordsPerSec: 2.4, introSec: 2, perOptionSec: 0.6, imageSec: 3, min: 4, max: 18 };
+export function hostReadMs(q) {
+  const text = [q.q || '', ...(q.opts || [])].join(' ');
+  const words = (text.match(/[A-Za-z\u00C0-\u024F']+|\d+/g) || []).length;
+  const sec = HOST.introSec + words / HOST.wordsPerSec + (q.opts ? q.opts.length * HOST.perOptionSec : 0) + (q.img ? HOST.imageSec : 0);
+  return Math.round(Math.min(HOST.max, Math.max(HOST.min, sec)) * 1000);
+}
+if (window.__TEST__) window.__hostReadMs = hostReadMs;
+
 function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass = false, nextLabel = 'Next', exitTo = '#/' } = {}) {
   return new Promise((resolve) => {
     const p = pat(q.p);
     const limit = S.settings().timer;
     const numeric = !q.opts && q.a.every((a) => /^[0-9.]+$/.test(a));
+    const readMs = timed && S.settings().readOut ? (window.__TEST_READ_MS__ ?? hostReadMs(q)) : 0;
     render(`
-      <section class="quiz" data-qid="${q.id}">
+      <section class="quiz${readMs ? ' reading' : ''}" data-qid="${q.id}">
         <header class="topbar">${backBtn(exitTo)}<div class="hdr">${header}</div></header>
         <div class="q-meta">
           ${tierRing(q.t)}
@@ -148,6 +162,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
           ${timed ? `<div class="timer-num">${limit}</div>` : ''}
         </div>
         ${timed ? `<div class="timer"><div class="timer-fill"></div></div>` : ''}
+        ${readMs ? `<div class="read-bar"><span class="read-label">${icon('sound')}Host is reading the question</span>${mode !== 'show' ? '<button class="skip-read">Start now</button>' : ''}<div class="read-track"><i style="animation-duration:${readMs}ms"></i></div></div>` : ''}
         ${q.img ? `<img class="q-img" src="${q.img}" alt="Question photo">` : ''}
         ${q.q ? `<div class="q-text">${esc(q.q)}</div>` : ''}
         <div class="answers">
@@ -160,12 +175,34 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
       </section>`);
 
     if (window.__TEST__) window.__currentQ = q; // lets the e2e test answer generated questions
-    const start = performance.now();
-    let finished = false, iv = null, lastSec = limit;
-    const stop = () => { if (iv) clearInterval(iv); iv = null; };
+    let start = performance.now();
+    let finished = false, iv = null, readT = null, reading = readMs > 0, lastSec = limit;
+    const stop = () => { if (iv) clearInterval(iv); iv = null; if (readT) clearTimeout(readT); readT = null; };
     onCleanup(stop);
+    const input = app.querySelector('.type-in');
+    const controls = () => [...app.querySelectorAll('.opt, .type-in, .lock, .pass-btn')];
 
-    if (timed) {
+    // Answer phase: unlock controls, then start the countdown.
+    function go() {
+      if (finished) return;
+      reading = false;
+      if (readT) clearTimeout(readT); readT = null;
+      app.querySelector('.quiz')?.classList.remove('reading');
+      app.querySelector('.read-bar')?.remove();
+      controls().forEach((c) => { c.disabled = false; });
+      if (readMs) { sfx.tap(); buzz(20); }
+      start = performance.now();
+      if (timed) startClock();
+      if (input) setTimeout(() => input.focus(), 50);
+    }
+
+    if (reading) {
+      controls().forEach((c) => { c.disabled = true; });
+      app.querySelector('.skip-read')?.addEventListener('click', go);
+      readT = setTimeout(go, readMs);
+    }
+
+    function startClock() {
       const fill = app.querySelector('.timer-fill'), num = app.querySelector('.timer-num');
       iv = setInterval(() => {
         const left = Math.max(0, limit - (performance.now() - start) / 1000);
@@ -179,12 +216,10 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         if (left <= 0) submit(null);
       }, 100);
     }
-
-    const input = app.querySelector('.type-in');
-    if (input) setTimeout(() => input.focus(), 50);
+    if (!reading) go();
 
     function submit(given, passed = false) {
-      if (finished) return;
+      if (finished || reading) return;
       finished = true; stop();
       const ms = Math.round(performance.now() - start);
       if (passed) { resolve({ ok: null, given: null, ms, passed: true }); return; }
@@ -322,7 +357,7 @@ function show() {
       <h3>How the Australian show works</h3>
       <ul>
         <li>You're one of <b>100 players</b>, each with a <b>$1,000</b> stake.</li>
-        <li>15 questions from <b>90%</b> down to <b>1%</b>. You get <b>${S.settings().timer}s</b> for each one.</li>
+        <li>15 questions from <b>90%</b> down to <b>1%</b>. The host reads each question out first, then you get <b>${S.settings().timer}s</b> to answer.</li>
         <li>A wrong answer and you're out. Your $1,000 goes into the prize pot.</li>
         <li>From the <b>50%</b> question you get <b>one pass</b>, but using it puts your $1,000 into the pot.</li>
         <li>At <b>30%</b>, if you haven't passed, you can walk away with your $1,000.</li>
@@ -697,6 +732,7 @@ function settingsView() {
     <div class="card form">
       <label class="toggle"><span>${icon('sound')}Sound</span><input type="checkbox" data-k="sound" ${s.sound ? 'checked' : ''}></label>
       <label class="toggle"><span>${icon('vibrate')}Vibration</span><input type="checkbox" data-k="haptics" ${s.haptics ? 'checked' : ''}></label>
+      <label class="toggle"><span>${icon('sound')}Host read-out before the clock</span><input type="checkbox" data-k="readOut" ${s.readOut ? 'checked' : ''}></label>
       <label class="toggle"><span>${icon('timer')}Timer in drills and daily</span><input type="checkbox" data-k="drillTimer" ${s.drillTimer ? 'checked' : ''}></label>
       <label class="field"><span>${icon('clock')}Seconds per question</span>
         <select data-k="timer">${[20, 30, 45, 60].map((n) => `<option ${s.timer === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>

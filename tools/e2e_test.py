@@ -67,7 +67,7 @@ def main():
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: m.type == "error" and errors.append(m.text))
-        page.add_init_script("window.__TEST__ = true")
+        page.add_init_script("window.__TEST__ = true; window.__TEST_READ_MS__ = 0")
 
         print("0. Player picker + v1 migration")
         page.goto(url)
@@ -357,7 +357,31 @@ def main():
         check(wres["r3"]["ok"], "selftest endpoint works")
         check(not wres["r4"]["ok"] and "binding" in wres["r4"]["error"], "clear error when AI binding missing")
 
-        print("7. Other screens render")
+        print("6f. Host read-out phase")
+        page.evaluate("window.__TEST_READ_MS__ = 1500")
+        page.goto(url + "#/drill/seq"); page.wait_for_selector(".quiz[data-qid]")
+        check(page.locator(".quiz.reading").count() == 1 and page.locator(".read-bar").count() == 1, "question opens in reading phase")
+        ctrl = ".opt" if page.locator(".opt").count() else ".type-in"
+        check(page.locator(ctrl).first.is_disabled(), "answer controls locked while host reads")
+        t0 = page.inner_text(".timer-num"); page.wait_for_timeout(700)
+        check(page.inner_text(".timer-num") == t0, "clock does not run during read-out")
+        page.wait_for_selector(".quiz:not(.reading)", timeout=4000)
+        check(page.locator(ctrl).first.is_enabled() and page.locator(".read-bar").count() == 0, "controls unlock after read-out")
+        page.wait_for_timeout(1300)
+        check(int(page.inner_text(".timer-num")) < int(t0), "clock starts after read-out")
+        page.goto(url + "#/drill/words"); page.wait_for_selector(".quiz.reading")
+        page.click(".skip-read"); page.wait_for_selector(".quiz:not(.reading)")
+        check(True, "Start now skips the read-out in practice modes")
+        page.goto(url + "#/show"); page.click(".start-show"); page.wait_for_selector(".quiz.reading")
+        check(page.locator(".skip-read").count() == 0, "no skip in Show mode (true to TV)")
+        est = page.evaluate("""async () => { const Q = (await import('./js/questions.js')).QUESTIONS;
+            const v = Q.filter(q => q.q).map(q => window.__hostReadMs(q) / 1000); v.sort((a,b)=>a-b);
+            return {n: v.length, avg: v.reduce((a,b)=>a+b,0)/v.length, med: v[Math.floor(v.length/2)], min: v[0], max: v[v.length-1]}; }""")
+        print("  host read estimate across bank:", {k: round(x, 1) for k, x in est.items()})
+        check(4 <= est["avg"] <= 12, "average read-out is plausible (4-12s)")
+        page.evaluate("window.__TEST_READ_MS__ = 0")
+
+
         for route, sel, name in [("#/learn", ".pattern-list", "08_learn"), ("#/learn/visual", ".example", "09_learn_detail"),
                                  ("#/stats", ".stat-tiles", "10_stats"), ("#/plan", ".phase", "11_plan"),
                                  ("#/settings", ".form", "12_settings"), ("#/drills", ".pattern-grid", "13_drills"),
