@@ -242,7 +242,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         <div class="verdict ${ok ? 'ok' : 'bad'}"><span class="v-ic">${icon(ok ? 'check' : given === null ? 'clock' : 'cross')}</span>${ok ? 'Correct' : given === null ? 'Out of time' : 'Not quite'}</div>
         ${!ok ? `<div class="answer-line"><span class="label">Answer</span><b>${esc(q.a[0])}</b></div>` : ''}
         <p class="explain">${esc(q.x)}</p>
-        ${q.src ? `<p class="src">${icon('tv')}Seen on The 1% Club ${esc(q.src.c)}${q.src.w ? ' · ' + esc(q.src.w) : ''}${q.src.u ? ` · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a>` : ''}${q.mine ? ' · added by you' : ''}</p>` : q.mine ? `<p class="src">${icon('camera')}Added by you</p>` : ''}
+        ${q.src ? `<p class="src">${icon('tv')}Seen on The 1% Club ${esc(q.src.c)}${q.src.w ? ' · ' + esc(q.src.w) : ''}${q.src.u ? ` · <a href="${esc(q.src.u)}" target="_blank" rel="noopener">source</a>` : ''}${q.mine ? ' · added by you' : q.shared ? ' · shared by ' + esc(q.by || 'the team') : ''}</p>` : q.mine ? `<p class="src">${icon('camera')}Added by you</p>` : q.shared ? `<p class="src">${icon('users')}Shared by ${esc(q.by || 'the team')}</p>` : ''}
         <details class="pattern-tip"><summary>${icon('search')}How to spot ${esc(p.name)}</summary>
           <p>${esc(p.spot)}</p><ul>${p.tips.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
         </details>
@@ -548,11 +548,15 @@ function addView() {
         <label class="stack"><span>When</span><input name="w" placeholder="e.g. S4 2026"></label>
       </div>
       <label class="toggle"><span>Keep the photo with the question</span><input type="checkbox" name="keep"></label>
+      ${S.canShare() ? `<label class="toggle"><span>${icon('users')}Share with the team bank</span><input type="checkbox" name="share" ${S.settings().autoShare ? 'checked' : ''}></label>` : ''}
       <button class="btn primary" type="submit">Save question</button>
     </form>
+    <p class="share-status small hidden" role="status"></p>
     <div class="card"><h3>Your questions <span class="count">${mine.length}</span></h3>
-      ${mine.length ? `<ul class="mine">${mine.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)}${q.img ? ' · with photo' : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p><p class="ans">Answer: <b>${esc(q.a[0])}</b></p></div><button class="icon-btn del" data-id="${q.id}" aria-label="Delete">${icon('trash')}</button></li>`).join('')}</ul>` : '<p class="muted small">None yet. Imported questions go into every mode, including 1% Practice and the Show.</p>'}
+      ${mine.length ? `<ul class="mine">${mine.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)}${q.img ? ' · with photo' : ''}${q.sharedAt ? ` · <span class="shared-tag">${icon('users')}Shared</span>` : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p><p class="ans">Answer: <b>${esc(q.a[0])}</b></p></div>${!q.sharedAt && S.canShare() ? `<button class="icon-btn share-btn" data-id="${q.id}" aria-label="Share with the team">${icon('share')}</button>` : ''}<button class="icon-btn del" data-id="${q.id}" aria-label="Delete">${icon('trash')}</button></li>`).join('')}</ul>` : '<p class="muted small">None yet. Imported questions go into every mode, including 1% Practice and the Show.</p>'}
+      ${mine.length && !S.canShare() ? '<p class="muted small">To share these with other phones, add the team code in Settings.</p>' : ''}
     </div>
+    ${teamBankCard()}
   </section>`);
 
   const form = app.querySelector('.qform'), status = app.querySelector('.status'), preview = app.querySelector('.preview');
@@ -614,8 +618,16 @@ function addView() {
       ...(keepImg ? { img: photo } : {}),
       ...(form.real.checked ? { src: { c: form.c.value, w: form.w.value.trim(), u: '' } } : {}),
     };
-    try { S.addCustom(q); sfx.win(); confetti(40); addView(); } catch (err) { alert(err.message); }
+    const share = !!form.share?.checked;
+    if (form.share) S.setSetting('autoShare', share);
+    let item;
+    try { item = S.addCustom(q); } catch (err) { return alert(err.message); }
+    sfx.win(); addView();
+    if (share) shareAndReport(item.id);
   });
+
+  app.querySelectorAll('.share-btn').forEach((b) => b.addEventListener('click', () => shareAndReport(b.dataset.id)));
+  wireTeamBank(addView);
 
   app.querySelectorAll('.del').forEach((b) => b.addEventListener('click', () => {
     if (confirm('Delete this question?')) { S.deleteCustom(b.dataset.id); addView(); }
@@ -628,6 +640,57 @@ const ENDLESS_LEVELS = [
   { key: '10', label: '10% & below', max: 10 },
   { key: '1', label: '1% only', max: 1 },
 ];
+// ── Team bank (shared across phones via the Worker → GitHub) ──
+function timeAgo(ms) {
+  if (!ms) return 'never';
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+}
+function teamBankCard() {
+  const list = S.sharedQuestions(), info = S.sharedInfo();
+  return `<div class="card team-bank">
+    <h3>${icon('users')}Team bank <span class="count">${list.length}</span></h3>
+    <p class="muted small">Questions shared from any phone. They join every mode on every device after a sync. <span class="synced">Synced ${timeAgo(info.syncedAt)}.</span></p>
+    <button class="btn sync-btn">${icon('refresh')}Sync now</button>
+    ${list.length ? `<details class="bank-list"><summary>See shared questions</summary><ul class="mine">${list.slice().reverse().map((q) => `<li><div><small>${q.t}% · ${esc(pat(q.p).name)} · ${esc(q.by || 'Someone')}${q.added ? ', ' + esc(q.added) : ''}</small><p>${esc((q.q || '(photo question)').split('\n')[0])}</p></div>${S.canShare() ? `<button class="icon-btn unshare" data-id="${q.id}" aria-label="Remove from team bank">${icon('trash')}</button>` : ''}</li>`).join('')}</ul></details>` : ''}
+  </div>`;
+}
+function setShareStatus(msg, kind = '') {
+  const el = app.querySelector('.share-status');
+  if (!el) return;
+  el.className = `share-status small ${kind}`;
+  el.innerHTML = msg;
+}
+async function shareAndReport(id) {
+  setShareStatus('<span class="spinner"></span> Sharing with the team…');
+  try {
+    const r = await S.shareCustom(id);
+    if (location.hash.startsWith('#/add')) addView();
+    setShareStatus(`${icon('check')}${r.duplicate ? 'Already in the team bank.' : 'Shared. Other phones get it on their next sync.'}`, 'ok');
+  } catch (err) {
+    setShareStatus(`${icon('alert')}Not shared: ${esc(err.message)}. It's still saved on this phone; tap the share icon to retry.`, 'bad');
+  }
+}
+function wireTeamBank(rerender) {
+  app.querySelector('.sync-btn')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true; b.innerHTML = '<span class="spinner"></span> Syncing…';
+    try {
+      const r = await S.syncShared();
+      rerender();
+      setShareStatus(`${icon('check')}${r.added ? `${r.added} new question${r.added === 1 ? '' : 's'} from the team.` : 'Up to date.'} ${r.count} in the team bank${r.from === 'cached' ? ' (offline copy)' : ''}.`, 'ok');
+    } catch (err) {
+      rerender();
+      setShareStatus(`${icon('alert')}${esc(err.message)}`, 'bad');
+    }
+  });
+  app.querySelectorAll('.unshare').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this question from the team bank for everyone?')) return;
+    try { await S.unshare(b.dataset.id); rerender(); setShareStatus(`${icon('check')}Removed from the team bank.`, 'ok'); }
+    catch (err) { setShareStatus(`${icon('alert')}${esc(err.message)}`, 'bad'); }
+  }));
+}
+
 function endless(key) {
   const lvl = ENDLESS_LEVELS.find((x) => x.key === key) || ENDLESS_LEVELS[1];
   const recipes = GENERATORS.filter((g) => g.tiers.some((t) => t <= lvl.max));
@@ -738,6 +801,7 @@ function settingsView() {
         <select data-k="timer">${[20, 30, 45, 60].map((n) => `<option ${s.timer === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="field"><span>${icon('flag')}Show day</span><input type="date" data-k="showDate" value="${s.showDate}"></label>
       <label class="field col-field"><span>${icon('camera')}Photo import URL</span><input type="url" data-k="importUrl" value="${esc(s.importUrl)}" placeholder="https://opc-photo-import….workers.dev"></label>
+      <label class="field col-field"><span>${icon('users')}Team code (for sharing questions)</span><input type="text" data-k="teamCode" value="${esc(s.teamCode || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ask whoever set up the Worker"></label>
     </div>
     <div class="card form">
       <h3>Backup</h3>
@@ -753,7 +817,7 @@ function settingsView() {
 
   app.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => {
     const k = el.dataset.k;
-    S.setSetting(k, el.type === 'checkbox' ? el.checked : k === 'timer' ? Number(el.value) : k === 'importUrl' ? el.value.trim().replace(/\/+$/, '') : el.value);
+    S.setSetting(k, el.type === 'checkbox' ? el.checked : k === 'timer' ? Number(el.value) : k === 'importUrl' ? el.value.trim().replace(/\/+$/, '') : k === 'teamCode' ? el.value.trim() : el.value);
   }));
   app.querySelector('.export').addEventListener('click', () => {
     const blob = new Blob([S.exportData()], { type: 'application/json' });
@@ -797,3 +861,5 @@ function plan() {
 }
 
 route();
+// Quietly pull the team bank on launch (at most every 10 minutes); the Add screen has a manual Sync.
+if (!window.__TEST__) S.syncShared({ maxAgeMs: 10 * 60 * 1000 }).catch(() => {});

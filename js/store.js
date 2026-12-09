@@ -20,7 +20,7 @@ const newPlayer = () => ({
 // Settings are per device (sound, timer, show date); progress is per player.
 const defaultState = () => ({
   v: 2,
-  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, readOut: true, importUrl: DEFAULT_IMPORT_URL },
+  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, readOut: true, importUrl: DEFAULT_IMPORT_URL, teamCode: '', autoShare: true },
   players: Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, newPlayer()])),
   order: [...DEFAULT_PLAYERS],
   current: null,
@@ -111,6 +111,89 @@ export function deleteCustom(id) {
   saveCustom();
   const i = QUESTIONS.findIndex((q) => q.id === id);
   if (i >= 0) QUESTIONS.splice(i, 1);
+}
+
+// ── Shared bank: questions any device has shared via the Worker → GitHub repo ──
+const SHARED_KEY = 'opc-shared-v1';
+const SHARED_META_KEY = 'opc-shared-meta-v1';
+function loadShared() {
+  try { return JSON.parse(localStorage.getItem(SHARED_KEY) || '[]'); } catch { return []; }
+}
+let shared = [];
+let sharedMeta = (() => { try { return JSON.parse(localStorage.getItem(SHARED_META_KEY) || '{}'); } catch { return {}; } })();
+function applyShared(list) {
+  // Drop the previous shared copies from the pool, then add the new ones (skipping any we hold locally).
+  for (let i = QUESTIONS.length - 1; i >= 0; i--) if (QUESTIONS[i].shared) QUESTIONS.splice(i, 1);
+  const local = new Set(custom.flatMap((q) => [q.id, q.sharedId].filter(Boolean)));
+  const builtIn = new Set(QUESTIONS.map((q) => q.id));
+  shared = list
+    .filter((q) => q && q.id && Array.isArray(q.a) && q.a.length && !local.has(q.id) && !builtIn.has(q.id))
+    .map((q) => ({ ...q, shared: true }));
+  QUESTIONS.push(...shared);
+}
+applyShared(loadShared());
+
+export function sharedQuestions() { return shared; }
+export function sharedInfo() { return { count: shared.length, syncedAt: sharedMeta.syncedAt || null }; }
+export function canShare() { return !!(state.settings.importUrl && state.settings.teamCode); }
+const workerBase = () => (state.settings.importUrl || '').replace(/\/+$/, '').replace(/\/extract$/, '');
+
+// Pull the latest shared bank: Worker first (fresh from GitHub), then the Pages copy (works offline via the SW cache).
+export async function syncShared({ maxAgeMs = 0 } = {}) {
+  if (maxAgeMs && sharedMeta.syncedAt && Date.now() - sharedMeta.syncedAt < maxAgeMs) return { skipped: true, count: shared.length };
+  const before = new Set(shared.map((q) => q.id));
+  let bank = null, from = '';
+  const base = workerBase();
+  if (base) {
+    try {
+      const r = await fetch(base + '/bank', { cache: 'no-store' });
+      if (r.ok) { bank = await r.json(); from = 'live'; }
+    } catch { /* offline or Worker down: fall back below */ }
+  }
+  if (!bank) {
+    const r = await fetch('data/shared.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('Could not load the shared bank');
+    bank = await r.json(); from = 'cached';
+  }
+  const list = Array.isArray(bank.questions) ? bank.questions : [];
+  applyShared(list);
+  localStorage.setItem(SHARED_KEY, JSON.stringify(list));
+  sharedMeta = { syncedAt: Date.now(), from };
+  localStorage.setItem(SHARED_META_KEY, JSON.stringify(sharedMeta));
+  const added = shared.filter((q) => !before.has(q.id)).length;
+  return { count: shared.length, added, from };
+}
+
+async function post(path, body) {
+  const base = workerBase();
+  if (!base) throw new Error('Add the Worker URL in Settings first');
+  let r;
+  try {
+    r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: state.settings.teamCode || '', ...body }) });
+  } catch { throw new Error('No connection. Try sharing again when you are online'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.ok) throw new Error(data.error || `Share failed (${r.status})`);
+  return data;
+}
+
+// Share one of this device's questions with every device.
+export async function shareCustom(id) {
+  const q = custom.find((x) => x.id === id);
+  if (!q) throw new Error('Question not found');
+  const { img, mine, sharedAt, ...rest } = q;
+  const data = await post('/share', { question: rest, image: img && img.startsWith('data:') ? img : undefined, by: state.current || 'Someone' });
+  q.sharedAt = new Date().toISOString().slice(0, 10);
+  if (data.id && data.id !== q.id) q.sharedId = data.id;
+  saveCustom();
+  return data;
+}
+export async function unshare(id) {
+  const data = await post('/unshare', { id });
+  const q = custom.find((x) => x.id === id || x.sharedId === id);
+  if (q) { delete q.sharedAt; delete q.sharedId; saveCustom(); }
+  applyShared(shared.filter((x) => x.id !== id));
+  localStorage.setItem(SHARED_KEY, JSON.stringify(shared));
+  return data;
 }
 
 export function exportData() { return JSON.stringify({ ...state, custom }, null, 2); }

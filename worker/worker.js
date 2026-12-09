@@ -7,7 +7,15 @@
 // Endpoints
 //   POST /extract   { image: "data:image/jpeg;base64,..." } → { ok, question: {...}, model }
 //   GET  /selftest  runs a tiny vision call and reports which model/format works
-//   GET  /          health check
+//   GET  /bank      the shared question bank (data/shared.json in the GitHub repo)
+//   POST /share     { code, question, image? } → commits the question (and photo) to the repo
+//   POST /unshare   { code, id } → removes a question from the shared bank
+//   GET  /          health check + which features are configured
+//
+// Shared bank setup (Settings → Variables and Secrets, type "Secret"):
+//   GITHUB_TOKEN  fine-grained token, only this repo, Contents: Read and write
+//   TEAM_CODE     any passphrase; players type it once in the app to be allowed to share
+//   GITHUB_REPO   optional, defaults to marcus-cheah/one-percent-club-trainer
 //
 // To swap to Claude later: implement callClaude() with an ANTHROPIC_API_KEY secret
 // and put it first in ATTEMPTS. The app doesn't need to change.
@@ -37,6 +45,7 @@ Extract it and reply with ONLY a JSON object, no other text:
 const cors = (origin) => ({
   'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '86400',
 });
@@ -135,12 +144,131 @@ async function runVision(env, img, prompt) {
 // 32×32 red PNG for the self-test.
 const TEST_IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAK0lEQVR4nO3NQQEAAATAQGTQP5kwSvC7BdjldMdn9XoHAAAAAAAAAAAAhy3gIwFE6inHLwAAAABJRU5ErkJggg==';
 
+// ── Shared bank (GitHub contents API) ──
+const DEFAULT_REPO = 'marcus-cheah/one-percent-club-trainer';
+const BANK_PATH = 'data/shared.json';
+const BRANCH = 'main';
+const b64encode = (str) => { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+
+function gh(env, path, init = {}) {
+  const repo = env.GITHUB_REPO || DEFAULT_REPO;
+  return fetch(`https://api.github.com/repos/${repo}/contents/${path}${init.method ? '' : `?ref=${BRANCH}`}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json', 'User-Agent': 'opc-trainer-worker', 'X-GitHub-Api-Version': '2022-11-28',
+      ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}),
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  });
+}
+
+async function readBank(env) {
+  const r = await gh(env, BANK_PATH);
+  if (r.status === 404) return { bank: { v: 1, questions: [] }, sha: null };
+  if (!r.ok) throw new Error(`GitHub read failed (${r.status})`);
+  const file = await r.json();
+  const bank = JSON.parse(b64decode(file.content || '') || '{"v":1,"questions":[]}');
+  if (!Array.isArray(bank.questions)) bank.questions = [];
+  return { bank, sha: file.sha };
+}
+
+const COMMITTER = { name: '1% Club Trainer', email: 'marcus-cheah@users.noreply.github.com' };
+async function putFile(env, path, contentB64, message, sha) {
+  return gh(env, path, { method: 'PUT', body: JSON.stringify({ message, content: contentB64, branch: BRANCH, committer: COMMITTER, ...(sha ? { sha } : {}) }) });
+}
+
+// Read-modify-write with retry: two phones sharing at once just retries on a sha clash.
+async function updateBank(env, mutate, message) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { bank, sha } = await readBank(env);
+    const result = mutate(bank);
+    const r = await putFile(env, BANK_PATH, b64encode(JSON.stringify(bank, null, 1) + '\n'), message, sha);
+    if (r.ok) return result;
+    if (r.status !== 409 && r.status !== 422) throw new Error(`GitHub write failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
+  }
+  throw new Error('GitHub kept rejecting the update; try again in a moment');
+}
+
+const str = (v, max) => String(v ?? '').trim().slice(0, max);
+function cleanShared(q, by, hasImg) {
+  const a = (Array.isArray(q.a) ? q.a : [q.a]).map((x) => str(x, 200)).filter(Boolean).slice(0, 10);
+  const opts = Array.isArray(q.opts) ? q.opts.map((x) => str(x, 200)).filter(Boolean).slice(0, 6) : [];
+  if (!a.length) throw new Error('Question needs an answer');
+  if (!str(q.q, 10) && !hasImg) throw new Error('Question needs text or a photo');
+  const out = {
+    id: /^[a-z0-9-]{4,40}$/i.test(q.id || '') ? q.id : 'sh-' + Date.now().toString(36),
+    p: PATTERNS.includes(q.p) ? q.p : 'trick',
+    t: TIERS.includes(Number(q.t)) ? Number(q.t) : 10,
+    q: str(q.q, 2000), a, x: str(q.x, 2000) || 'Shared without an explanation.',
+    by: str(by, 40) || 'Someone', added: new Date().toISOString().slice(0, 10),
+  };
+  if (opts.length >= 2) out.opts = opts;
+  if (q.src && typeof q.src === 'object') out.src = { c: str(q.src.c, 4) || 'AU', w: str(q.src.w, 80), u: '' };
+  return out;
+}
+
+async function handleShare(request, env, origin) {
+  if (!env.GITHUB_TOKEN || !env.TEAM_CODE) return json({ ok: false, error: 'Sharing is not set up on the Worker yet (needs GITHUB_TOKEN and TEAM_CODE secrets).' }, 501, origin);
+  if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ ok: false, error: 'Origin not allowed' }, 403, origin);
+  let body;
+  try { body = await request.json(); } catch { return json({ ok: false, error: 'Send JSON' }, 400, origin); }
+  if (str(body?.code, 200) !== env.TEAM_CODE) return json({ ok: false, error: 'Wrong team code' }, 401, origin);
+  const path = new URL(request.url).pathname;
+  try {
+    if (path === '/unshare') {
+      const id = str(body.id, 40);
+      const removed = await updateBank(env, (bank) => {
+        const before = bank.questions.length;
+        bank.questions = bank.questions.filter((q) => q.id !== id);
+        return before - bank.questions.length;
+      }, `Unshare question ${id}`);
+      return json({ ok: true, removed }, 200, origin);
+    }
+    const q = cleanShared(body.question || {}, body.by, !!body.image);
+    const img = body.image;
+    if (img) {
+      if (typeof img !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(img)) return json({ ok: false, error: 'image must be a JPEG/PNG data URL' }, 400, origin);
+      if (img.length > 2_000_000) return json({ ok: false, error: 'Photo too large to share' }, 413, origin);
+    }
+    const label = (q.q || 'photo question').split('\n')[0].slice(0, 50);
+    let dup = false;
+    const existing = (await readBank(env)).bank.questions.find((x) => x.id === q.id);
+    if (existing) { if (existing.q === q.q) dup = true; else q.id += '-' + Math.random().toString(36).slice(2, 6); }
+    if (dup) return json({ ok: true, id: q.id, duplicate: true }, 200, origin);
+    if (img) {
+      const ext = img.slice(11, img.indexOf(';')).replace('jpeg', 'jpg');
+      const imgPath = `data/img/${q.id}.${ext}`;
+      const r = await putFile(env, imgPath, img.split(',')[1], `Photo for shared question ${q.id}`);
+      if (!r.ok && r.status !== 422) throw new Error(`GitHub photo upload failed (${r.status})`);
+      q.img = imgPath;
+    }
+    await updateBank(env, (bank) => { bank.questions.push(q); }, `Shared question (${q.by}): ${label}`);
+    return json({ ok: true, id: q.id, question: q }, 200, origin);
+  } catch (e) {
+    return json({ ok: false, error: String(e.message || e) }, 502, origin);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
-    if (!env.AI) return json({ ok: false, error: 'Workers AI binding "AI" is missing. Add it under Settings → Bindings.' }, 500, origin);
+
+    if (request.method === 'GET' && url.pathname === '/bank') {
+      try {
+        const { bank } = await readBank(env);
+        return new Response(JSON.stringify(bank), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors(origin) } });
+      } catch (e) {
+        return json({ ok: false, error: String(e.message || e) }, 502, origin);
+      }
+    }
+    if (request.method === 'POST' && (url.pathname === '/share' || url.pathname === '/unshare')) return handleShare(request, env, origin);
+
+    if ((url.pathname === '/extract' || url.pathname === '/selftest') && !env.AI) {
+      return json({ ok: false, error: 'Workers AI binding "AI" is missing. Add it under Settings → Bindings.' }, 500, origin);
+    }
 
     if (request.method === 'GET' && url.pathname === '/selftest') {
       try {
@@ -167,6 +295,10 @@ export default {
       }
     }
 
-    return json({ ok: true, service: '1% Club Trainer photo import', endpoints: ['POST /extract', 'GET /selftest'] }, 200, origin);
+    return json({
+      ok: true, service: '1% Club Trainer photo import + shared bank',
+      endpoints: ['POST /extract', 'GET /selftest', 'GET /bank', 'POST /share', 'POST /unshare'],
+      configured: { photoImport: !!env.AI, sharing: !!(env.GITHUB_TOKEN && env.TEAM_CODE) },
+    }, 200, origin);
   },
 };

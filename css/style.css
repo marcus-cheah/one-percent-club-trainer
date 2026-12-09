@@ -438,3 +438,15 @@ h3 .avatar { width: 28px; height: 28px; font-size: .7rem; }
 .quiz.reading .timer-num { color: var(--muted); }
 .quiz.reading .opt, .quiz.reading .type-form, .quiz.reading .pass-btn { opacity: .55; cursor: default; }
 .quiz.reading .opt:disabled { opacity: .55; }
+
+/* Team bank / sharing */
+.share-status { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--text-2); }
+.share-status .i { width: 17px; height: 17px; margin-top: 1px; }
+.share-status.ok .i { color: var(--ok); }
+.share-status.bad .i { color: var(--bad); }
+.shared-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); }
+.shared-tag .i { width: 13px; height: 13px; vertical-align: 0; }
+.mine .share-btn { color: var(--text-2); }
+.team-bank .sync-btn { width: 100%; margin: 6px 0 4px; }
+.bank-list { margin-top: 10px; }
+.bank-list summary { cursor: pointer; font-weight: 600; color: var(--text-2); font-size: .9rem; padding: 6px 0; }

@@ -64,6 +64,7 @@ Every week or two, export a backup (⚙️ Settings, then Export) and upload it 
 ## Roadmap
 
 - [x] Photo import: snap a question, and Cloudflare Workers AI (free) fills in the question, answer, pattern and tier. See [worker/README.md](worker/README.md). It can be swapped to Claude later.
+- [x] Team bank: share questions from any phone. The Worker commits them to `data/shared.json` in this repo, and every phone syncs them. See [worker/README.md](worker/README.md#team-bank-sharing-questions-between-phones).
 - [x] "Seen on the show" set: 35 real AU, UK and US questions, reworded, answer-checked and linked to sources
 - [x] More 5% and 1% questions, plus a "hard end" playbook in Learn
 - [ ] Picture-based real questions (most AU ones need the on-screen image)
