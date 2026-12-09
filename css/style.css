@@ -303,3 +303,5 @@ h3 { font-size: 1.05rem; margin-bottom: 8px; }
 .recipes { list-style: none; padding: 0; margin: 0; columns: 1; }
 .recipes li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
 .recipes small { color: var(--muted); float: right; }
+.photo-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.photo-pick .photo-btn { padding: 18px 8px; font-size: 1rem; }

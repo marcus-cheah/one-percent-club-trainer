@@ -478,10 +478,10 @@ function addView() {
   const opt = (v, label, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${label}</option>`;
   render(`<section class="add">${topbar('Add a question')}
     <div class="card">
-      <label class="photo-pick">
-        <input type="file" accept="image/*" capture="environment" class="photo-in" hidden>
-        <span class="photo-btn">📸 Take or choose a photo</span>
-      </label>
+      <div class="photo-pick">
+        <label><input type="file" accept="image/*" capture="environment" class="photo-in photo-cam" hidden><span class="photo-btn">📷 Take photo</span></label>
+        <label><input type="file" accept="image/*" class="photo-in photo-gallery" hidden><span class="photo-btn">🖼 Choose from gallery</span></label>
+      </div>
       <img class="preview hidden" alt="">
       <p class="status muted small">${url ? 'The AI reads the photo and fills in the form below. Always check it before saving.' : 'Tip: add your Photo import URL in ⚙️ Settings so the AI can fill this in. You can also type it in yourself.'}</p>
     </div>
@@ -513,8 +513,10 @@ function addView() {
   const syncReal = () => app.querySelector('.real-fields').classList.toggle('hidden', !form.real.checked);
   form.real.addEventListener('change', syncReal);
 
-  app.querySelector('.photo-in').addEventListener('change', async (e) => {
+  // Two inputs: "capture" forces the camera on phones, so the gallery one omits it.
+  const onPhoto = async (e) => {
     const file = e.target.files[0];
+    e.target.value = ''; // allow picking the same file again
     if (!file) return;
     try {
       photo = await resizeImage(file, 1000, 0.72);           // stored with the question if kept
@@ -541,7 +543,8 @@ function addView() {
       status.textContent = '⚠️ ' + err.message + '. You can still fill it in yourself.';
       form.keep.checked = true;
     }
-  });
+  };
+  app.querySelectorAll('.photo-in').forEach((inp) => inp.addEventListener('change', onPhoto));
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
