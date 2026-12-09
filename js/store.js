@@ -6,6 +6,7 @@ const KEY = 'opc-trainer-v2';
 const LEGACY_KEY = 'opc-trainer-v1';
 const LOG_CAP = 5000;
 const DEFAULT_PLAYERS = ['Marcus', 'Eunice'];
+export const DEFAULT_IMPORT_URL = 'https://opc-photo-import.marcus332338.workers.dev';
 
 const newPlayer = () => ({
   q: {},          // per-question: { seen, correct, box, lastOk, lastAt }
@@ -19,7 +20,7 @@ const newPlayer = () => ({
 // Settings are per device (sound, timer, show date); progress is per player.
 const defaultState = () => ({
   v: 2,
-  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, importUrl: '' },
+  settings: { sound: true, haptics: true, showDate: '2027-01-31', timer: 30, drillTimer: true, importUrl: DEFAULT_IMPORT_URL },
   players: Object.fromEntries(DEFAULT_PLAYERS.map((n) => [n, newPlayer()])),
   order: [...DEFAULT_PLAYERS],
   current: null,
@@ -56,6 +57,7 @@ function load() {
 }
 
 export function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+if (!state.settings.importUrl) state.settings.importUrl = DEFAULT_IMPORT_URL; // older saves stored ''
 save();
 
 const P = () => state.players[state.current];

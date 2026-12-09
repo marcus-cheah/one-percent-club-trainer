@@ -519,10 +519,16 @@ function addView() {
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Import failed');
       const r = data.question;
-      form.q.value = r.question; form.opts.value = r.options.join('\n'); form.a.value = r.answer;
-      form.x.value = r.explanation; form.p.value = r.pattern; form.t.value = String(r.tier);
+      form.q.value = r.question; form.opts.value = r.options.join('\n'); form.p.value = r.pattern; form.t.value = String(r.tier);
+      if (r.answerShown) { form.a.value = r.answer; form.x.value = r.explanation; }
+      else {
+        // The free model is poor at SOLVING hard puzzles, so keep its guess out of the saved answer.
+        form.a.value = ''; form.x.value = '';
+        form.a.placeholder = r.answer ? `AI guess: ${r.answer} (often wrong)` : 'Type the answer from the reveal';
+        form.x.placeholder = 'Add the explanation from the reveal';
+      }
       form.keep.checked = r.needsImage;
-      status.innerHTML = `✅ Filled in. <b>${r.answerShown ? 'The answer was read from the photo' : '⚠️ The answer is the AI\'s own guess, so check it'}</b>${r.needsImage ? '. This one needs the picture, so the photo will be kept' : ''}.`;
+      status.innerHTML = `✅ Question read. <b>${r.answerShown ? 'The answer was read from the photo, so check it.' : '⚠️ No answer in the photo. Type in the real one from the reveal (the AI\'s guess is shown faintly).'}</b>${r.needsImage ? ' This one needs the picture, so the photo will be kept.' : ''}`;
       sfx.correct();
     } catch (err) {
       status.textContent = '⚠️ ' + err.message + '. You can still fill it in yourself.';
