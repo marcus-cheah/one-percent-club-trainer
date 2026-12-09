@@ -31,7 +31,8 @@ def serve():
 def answer_current(page, correct=True):
     """Answer whatever question is on screen; returns its id."""
     qid = page.get_attribute(".quiz", "data-qid")
-    q = page.evaluate("async (id) => (await import('./js/questions.js')).QUESTIONS.find(q => q.id === id)", qid)
+    q = page.evaluate("window.__currentQ")
+    assert q["id"] == qid, (q["id"], qid)
     if q.get("opts"):
         target = q["a"][0] if correct else next(o for o in q["opts"] if o != q["a"][0])
         idx = q["opts"].index(target)
@@ -259,6 +260,29 @@ def main():
         page.click(".player[data-name='Marcus']")
         page.wait_for_selector(".logo")
 
+        print("6c2. Generators + Endless mode")
+        gres = page.evaluate("""async () => {
+          const G = await import('./js/generators.js'); const S = await import('./js/store.js');
+          const issues = [];
+          for (const g of G.GENERATORS) for (let i = 0; i < 100; i++) {
+            let q; try { q = G.generate(g); } catch (e) { issues.push(g.id + ' throws ' + e.message); break; }
+            if (!g.tiers.includes(q.t) || !q.q || !q.x || /undefined|NaN/.test(q.q + q.x + q.a.join())) issues.push(g.id + ' bad fields');
+            if (q.opts ? !q.opts.includes(q.a[0]) : !q.a.every(a => S.isCorrect(q, a))) issues.push(g.id + ' answer check');
+          }
+          return { n: G.GENERATORS.length, issues: [...new Set(issues)] };
+        }""")
+        check(not gres["issues"], f"{gres['n']} generators x100: valid, self-consistent answers {gres['issues'][:3]}")
+        page.goto(url + "#/endless/1")
+        page.click(".go-endless")
+        for _ in range(10):
+            page.wait_for_selector(".quiz")
+            qid = answer_current(page, correct=True)
+            check(qid.startswith("gen:"), f"endless serves generated question ({qid})") if _ == 0 else None
+            page.click(".next-btn")
+        page.wait_for_selector(".score-ring")
+        check("10/10" in page.inner_text(".score-ring"), "endless 1% set completes 10/10")
+        shot(page, "17_endless_results")
+
         print("6d. Photo import (worker mocked)")
         mock_q = {"question": "TE times T = MESSAGE\\nE times ?? = LEAVE", "options": [], "answer": "IT", "answerShown": True,
                   "explanation": "times = X: TEXT, EXIT", "pattern": "words", "tier": 1, "needsImage": False}
@@ -336,7 +360,8 @@ def main():
         for route, sel, name in [("#/learn", ".pattern-list", "08_learn"), ("#/learn/visual", ".example", "09_learn_detail"),
                                  ("#/stats", ".stat-tiles", "10_stats"), ("#/plan", ".phase", "11_plan"),
                                  ("#/settings", ".form", "12_settings"), ("#/drills", ".pattern-grid", "13_drills"),
-                                 ("#/hard/1", ".seg", "14_hard"), ("#/add", ".qform", "16_add")]:
+                                 ("#/hard/1", ".seg", "14_hard"), ("#/add", ".qform", "16_add"),
+                                 ("#/endless/10", ".recipes", "18_endless")]:
             page.goto(url + route)
             page.wait_for_selector(sel)
             check(True, f"{route} renders")

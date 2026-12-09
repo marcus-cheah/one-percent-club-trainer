@@ -300,3 +300,6 @@ h3 { font-size: 1.05rem; margin-bottom: 8px; }
 .mine li { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .mine li div { flex: 1; } .mine p { margin: 2px 0; } .mine small { color: var(--muted); } .mine .ans { font-size: .85rem; color: var(--muted); }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--cyan); border-right-color: transparent; border-radius: 50%; animation: spinGlow .7s linear infinite; vertical-align: -2px; }
+.recipes { list-style: none; padding: 0; margin: 0; columns: 1; }
+.recipes li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.recipes small { color: var(--muted); float: right; }

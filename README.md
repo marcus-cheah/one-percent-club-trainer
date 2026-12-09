@@ -9,6 +9,7 @@ A mobile web app (installable as a PWA) for training for **The 1% Club** (Austra
 - **1% Practice**: works through every 1%, ≤5% or ≤10% question, or only the real 📺 questions, with no repeats until you've seen them all.
 - **Players**: separate progress per player (Marcus and Eunice to start; add more on the player screen).
 - **Practice after elimination**: in the show, your official result is saved when you're out, but you can keep playing the rest of the ladder.
+- **♾️ Endless**: brand-new questions from 17 code-based recipes that mirror real 1% questions (month codes, number-name sequences, digit-letter codes, self-counting questions and more). The code works out every answer. About a third of Show questions at 10% and below are also generated.
 - **Pattern Drills**: 9 logic patterns. Smart Mix targets your weak patterns and repeats questions you missed (spaced repetition).
 - **Learn**: a guide to each pattern with techniques, worked examples and common traps, plus game-day strategy.
 - **Stats**: accuracy by pattern and by difficulty tier, plus a 14-day trend.
@@ -40,6 +41,7 @@ The test checks question bank integrity (every accepted answer passes the checke
 | `js/patterns.js` | Pattern guide and game-day strategy |
 | `js/store.js` | Storage, answer checking, adaptive picker, daily and streak logic |
 | `js/app.js` | Screens, quiz runner, show simulation |
+| `js/generators.js` | Endless question recipes with computed answers |
 | `js/fx.js` | Web Audio sounds, haptics, confetti |
 | `sw.js` | Offline cache (network-first) |
 | `tools/` | Icon generator and e2e test |
@@ -54,6 +56,10 @@ Q('trk21', 'trick', 40, 'Question?', 'Correct option', 'Why.', ['Option A', 'Cor
 ```
 
 Typed answers are compared case- and punctuation-insensitively. List alternative spellings in the answers array.
+
+## Fresh-question batches
+
+Every week or two, export a backup (⚙️ Settings, then Export) and upload it to this folder, or share the photos. Then ask Claude for a new batch. It writes 20–30 checked originals in the style of your imported questions and adds them to `js/questions.js`.
 
 ## Roadmap
 

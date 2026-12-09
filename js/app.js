@@ -1,6 +1,7 @@
 import * as S from './store.js';
 import { sfx, buzz, confetti } from './fx.js';
 import { GENERAL_STRATEGY, HARD_END } from './patterns.js';
+import { GENERATORS, generateSet, generateForTier, generate } from './generators.js';
 
 const { PATTERNS, QUESTIONS, TIERS } = S;
 const app = document.getElementById('app');
@@ -27,7 +28,7 @@ function route() {
   // Everything except the player picker needs someone signed in.
   if (!S.currentPlayer() && path !== 'players') return playersView();
   const routes = {
-    '': home, players: playersView, add: addView, drills, drill: () => drill(arg), daily, show, hard: () => hard(arg),
+    '': home, players: playersView, add: addView, endless: () => endless(arg), drills, drill: () => drill(arg), daily, show, hard: () => hard(arg),
     learn: () => (arg ? learnDetail(arg) : learn()), stats, settings: settingsView, plan,
   };
   (routes[path] || home)();
@@ -112,11 +113,12 @@ function home() {
         <span class="tile-emoji">${done ? '✅' : '📅'}</span><b>Daily</b><small>${done ? 'Done today' : '10 questions'}</small>
       </button>
       <button class="tile" data-go="#/drills"><span class="tile-emoji">🎯</span><b>Drills</b><small>By pattern</small></button>
+      <button class="tile" data-go="#/endless"><span class="tile-emoji">♾️</span><b>Endless</b><small>Fresh questions</small></button>
       <button class="tile" data-go="#/learn"><span class="tile-emoji">📘</span><b>Learn</b><small>Pattern guide</small></button>
       <button class="tile" data-go="#/stats"><span class="tile-emoji">📊</span><b>Stats</b><small>Your progress</small></button>
+      <button class="tile" data-go="#/add"><span class="tile-emoji">📸</span><b>Add</b><small>From a photo</small></button>
     </div>
-    <button class="btn add-btn" data-go="#/add">📸 Add a question from a photo</button>
-    <p class="foot">${QUESTIONS.length} questions · ${PATTERNS.length} patterns</p>
+    <p class="foot">${QUESTIONS.length} questions + ${GENERATORS.length} endless generators · ${PATTERNS.length} patterns</p>
   </section>`);
 }
 
@@ -147,6 +149,7 @@ function runQuestion(q, { header = '', timed = true, mode = 'drill', allowPass =
         <div class="sheet hidden"></div>
       </section>`);
 
+    if (window.__TEST__) window.__currentQ = q; // lets the e2e test answer generated questions
     const start = performance.now();
     let finished = false, iv = null, lastSec = limit;
     const stop = () => { if (iv) clearInterval(iv); iv = null; };
@@ -281,7 +284,10 @@ function drills() {
 
 async function drill(pid) {
   const isMix = pid === 'mix' || !pat(pid);
-  const qs = S.pickAdaptive(10, { patterns: isMix ? null : [pid] });
+  const gens = GENERATORS.filter((g) => isMix || g.p === pid);
+  const nGen = gens.length ? (isMix ? 2 : 3) : 0;
+  const qs = [...S.pickAdaptive(10 - nGen, { patterns: isMix ? null : [pid] }), ...[...Array(nGen)].map(() => generate(gens[Math.floor(Math.random() * gens.length)]))]
+    .sort(() => Math.random() - 0.5);
   const title = isMix ? 'Smart Mix' : pat(pid).name;
   const results = await runQuiz({ questions: qs, mode: 'drill', title, exitTo: '#/drills', timed: S.settings().drillTimer });
   resultsView(results, { title, exitTo: '#/drills', again: () => (location.hash === `#/drill/${pid}` ? drill(pid) : (location.hash = `#/drill/${pid}`)) });
@@ -361,7 +367,8 @@ async function showGame() {
       }
     }
 
-    const q = S.questionsForShowLevel(level, used);
+    // At 10% and below, about a third of questions are freshly generated so the hard end never goes stale.
+    const q = (level <= 10 && Math.random() < 0.35 && generateForTier(level)) || S.questionsForShowLevel(level, used);
     used.add(q.id);
     const r = await runQuestion(q, {
       header: official
@@ -563,6 +570,33 @@ function addView() {
   app.querySelectorAll('.del').forEach((b) => b.addEventListener('click', () => {
     if (confirm('Delete this question?')) { S.deleteCustom(b.dataset.id); addView(); }
   }));
+}
+
+// ───────────── Endless: generated questions ─────────────
+const ENDLESS_LEVELS = [
+  { key: 'all', label: 'All', max: 100 },
+  { key: '10', label: '10% & below', max: 10 },
+  { key: '1', label: '1% only', max: 1 },
+];
+function endless(key) {
+  const lvl = ENDLESS_LEVELS.find((x) => x.key === key) || ENDLESS_LEVELS[1];
+  const recipes = GENERATORS.filter((g) => g.tiers.some((t) => t <= lvl.max));
+  render(`<section>${topbar('Endless')}
+    <div class="card center">
+      <div class="huge">♾️</div>
+      <p class="lead">Brand-new questions every time, built from the recipes real 1% questions use.</p>
+      <p class="muted small">The app works out every answer itself, so they're always right.</p>
+      <div class="seg">${ENDLESS_LEVELS.map((x) => `<button class="${x.key === lvl.key ? 'on' : ''}" data-go="#/endless/${x.key}">${x.label}</button>`).join('')}</div>
+    </div>
+    <button class="hero-btn go-endless"><span class="hero-emoji">▶️</span><span><b>Start a fresh set of 10</b><small>${recipes.length} recipes · keep going even if you miss</small></span></button>
+    <div class="card"><h3>Recipes in this mix</h3><ul class="recipes">${recipes.map((g) => `<li>${pat(g.p).icon} ${esc(g.name)} <small>${g.tiers.filter((t) => t <= lvl.max).map((t) => t + '%').join(' / ')}</small></li>`).join('')}</ul></div>
+  </section>`);
+  app.querySelector('.go-endless').addEventListener('click', async () => {
+    sfx.tap();
+    const qs = generateSet(10, { maxTier: lvl.max });
+    const results = await runQuiz({ questions: qs, mode: 'endless', title: `Endless (${lvl.label})`, exitTo: `#/endless/${lvl.key}`, timed: S.settings().drillTimer });
+    resultsView(results, { title: 'Endless', exitTo: `#/endless/${lvl.key}`, again: () => endless(lvl.key) });
+  });
 }
 
 // ───────────── Learn ─────────────
